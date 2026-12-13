@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 // pages/api/parent/auth.js
 //
 // Authenticates a parent or teacher against the ParentTeacher tab in the
@@ -57,6 +58,11 @@ function safeEqual(a, b) {
   return d === 0;
 }
 
+function makeToken() {
+  const exp = Date.now() + 12 * 3600 * 1000;
+  return `${exp}.${crypto.createHmac('sha256', process.env.TQ_SECRET || '').update(`tq:${exp}`).digest('hex')}`;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
   const { username = '', password = '' } = req.body || {};
@@ -98,6 +104,7 @@ export default async function handler(req, res) {
 
   return res.status(200).json({
     authenticated:   true,
+      tqToken: makeToken(),
     id:              account.ID       || '',
     fullName:        account.FullName || account.Username || username,
     role:            account.Role     || 'Parent',

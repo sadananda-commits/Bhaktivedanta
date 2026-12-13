@@ -1206,7 +1206,7 @@ function ParentPortalInner() {
                     </div>
 
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
-                    {tab==='school' && <TeacherQuestions key={selectedStudentId} studentId={selectedStudentId} isTeacher />}
+                    {tab==='school' && <TeacherQuestions key={selectedStudentId} studentId={selectedStudentId} isTeacher students={students} token={ptUser?.tqToken} />}
                     {tab==='overview' && (
                       <>
                         {rows.length === 0 ? (
