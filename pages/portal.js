@@ -2296,6 +2296,7 @@ function PortalInner({ initialProfile }) {
             </div>
             <p className="sb-sec">{S.SidebarSectionLabel}</p>
             <nav className="sb-nav">
+              <details><summary className="nb"><i className="fa-solid fa-school" /> School</summary><a className="nb" href="/teacher-questions">Teacher Questions</a></details>
               {NAV.map(navItem => (
                 <button
                   key={navItem.ID}
