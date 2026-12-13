@@ -17,6 +17,7 @@
 // Analytics derived from StudentProgress rows (one row per answered question):
 //   Date, Subject, Topic, ModuleID, Status ("correct"/"incorrect"), etc.
 
+import TeacherQuestions from '../components/TeacherQuestions';
 import Head from 'next/head';
 import Script from 'next/script';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -1196,6 +1197,7 @@ function ParentPortalInner() {
                         { id:'weekly',       icon:'fa-calendar-week',label:'Weekly Trends'    },
                         { id:'subjects',     icon:'fa-book-open',    label:'Subject Insights' },
                         { id:'assignments',  icon:'fa-list-check',   label:'Assignments'      },
+                        { id:'school',       icon:'fa-school',       label:'School'           },
                       ].map(tb => (
                         <button key={tb.id} className={`pt-tab${tab===tb.id?' active':''}`} onClick={()=>setTab(tb.id)}>
                           <i className={`fa-solid ${tb.icon}`} style={{marginRight:'6px'}} />{tb.label}
@@ -1204,6 +1206,7 @@ function ParentPortalInner() {
                     </div>
 
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
+                    {tab==='school' && <TeacherQuestions key={selectedStudentId} studentId={selectedStudentId} isTeacher />}
                     {tab==='overview' && (
                       <>
                         {rows.length === 0 ? (

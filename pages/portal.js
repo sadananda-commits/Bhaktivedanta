@@ -30,6 +30,7 @@ const DISTINCT_CHART_COLORS = [
 import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
+import TeacherQuestions from '../components/TeacherQuestions';
 import GroupChat from '../components/GroupChat';
 import ChatNotifications from '../components/ChatNotifications';
 import AssignmentNotifications from '../components/AssignmentNotifications';
@@ -2296,7 +2297,7 @@ function PortalInner({ initialProfile }) {
             </div>
             <p className="sb-sec">{S.SidebarSectionLabel}</p>
             <nav className="sb-nav">
-              <details><summary className="nb"><i className="fa-solid fa-school" /> School</summary><a className="nb" href="/teacher-questions">Teacher Questions</a></details>
+              <button className="nb" onClick={() => setTab('myassignments')}><i className="fa-solid fa-school" /> School</button>
               {NAV.map(navItem => (
                 <button
                   key={navItem.ID}
@@ -3320,6 +3321,7 @@ function PortalInner({ initialProfile }) {
                 One row per chapter; "Start Quiz" opens the exact assigned
                 question range and marks the row Completed automatically on
                 finishing the last assigned question. */}
+            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <TeacherQuestions key={profile.id} studentId={profile.id} />}
             {tab==='myassignments' && (
               activeMyAssignmentId ? (() => {
                 const row = myAssignments.find(a => a.AssignmentID === activeMyAssignmentId);

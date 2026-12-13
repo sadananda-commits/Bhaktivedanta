@@ -1,15 +1,19 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 const norm = s => String(s || '').trim().toLowerCase().split('|').map(x => x.trim()).sort().join('|');
 const auto = (q, a) => q.type === 'match' ? q.key.split('|').every((p, i) => (a || [])[i] === p.split('=')[1])
   : q.type !== 'descriptive' && norm(a) === norm(q.key);
 
-export default function TeacherQuestions() {
-  const [who, setWho] = useState({ studentId: '', teacherKey: '' });
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const BLANK = { Set: '', Type: 'mcq', Question: '', Options: '', Answer: '' };
+
+export default function TeacherQuestions({ studentId = '', isTeacher = false }) {
+  const [who, setWho] = useState({ studentId, teacherKey: '' });
+  const [nq, setNq] = useState(BLANK), [key, setKey] = useState('');
   const [data, setData] = useState(null), [t, setT] = useState(null), [i, setI] = useState(0);
-  const [ans, setAns] = useState({}), [rev, setRev] = useState({}), [to, setTo] = useState({ studentId: '', set: '' });
+  const [ans, setAns] = useState({}), [rev, setRev] = useState({}), [set_, setSet] = useState('');
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
-  const teacher = !!who.teacherKey;
+  const teacher = isTeacher;
   async function api(body) {
     setBusy(true); setMsg('');
     try {
@@ -18,7 +22,8 @@ export default function TeacherQuestions() {
       return d;
     } catch { setMsg('Network error, please try again'); return null; } finally { setBusy(false); }
   }
-  const load = async () => { const d = await api({ action: 'list' }); if (d) { setData(d); setT(null); } };
+  const load = async (k = who.teacherKey) => { const d = await api({ action: 'list', teacherKey: k }); if (d) { setWho({ studentId, teacherKey: k }); setData(d); setT(null); } };
+  useEffect(() => { if (!isTeacher && studentId) load(''); }, [studentId]);
   const act = async body => { if (await api(body)) await load(); };
   const open = x => { setT(x); setI(0); setAns(x.answers);
     setRev(x.status === 'submitted' ? Object.fromEntries(x.questions.map(q => [q.id, { correct: auto(q, x.answers[q.id]), struck: [], comment: '' }])) : x.review); };
@@ -50,19 +55,25 @@ export default function TeacherQuestions() {
         : <p><b>{r.correct ? '✓ Correct' : '✗ Incorrect'}</b> {r.comment}</p>}</section>;
   }
   const q = t && t.questions[i];
-  return <main style={{ maxWidth: 720, margin: 'auto', padding: 16, fontFamily: 'sans-serif' }}>
-    <a href="/portal">← Portal</a><h1>Teacher Questions</h1><p role="status">{busy ? 'Working…' : msg}</p>
-    {!data ? <>
-      <input placeholder="Student ID" value={who.studentId} onChange={e => setWho({ ...who, studentId: e.target.value })} />{' '}
-      <input type="password" placeholder="Teacher key (teachers only)" value={who.teacherKey} onChange={e => setWho({ ...who, teacherKey: e.target.value })} />{' '}
-      <button onClick={load} disabled={busy}>Open</button></>
+  return <div className="tq"><style>{CSS}</style>
+    <h2><i className="fa-solid fa-school" /> Teacher Questions</h2><p role="status">{busy ? 'Loading…' : msg}</p>
+    {!data ? (teacher ? <><input type="password" placeholder="Teacher key" value={key} onChange={e => setKey(e.target.value)} />{' '}
+      <button onClick={() => load(key)} disabled={busy}>Open</button></>
+      : <button onClick={() => load('')} disabled={busy}>Reload</button>)
     : !t ? <>
-      {teacher && <><p>Upload workbook: <input type="file" accept=".xlsx" onChange={upload} disabled={busy} /></p>
-        <p><input placeholder="Student ID" value={to.studentId} onChange={e => setTo({ ...to, studentId: e.target.value })} />{' '}
-          <select value={to.set} onChange={e => setTo({ ...to, set: e.target.value })}><option value="">Question set</option>{data.sets.map(s => <option key={s}>{s}</option>)}</select>{' '}
-          <button disabled={busy} onClick={() => act({ action: 'assign', ...to, teacherKey: who.teacherKey })}>Assign</button></p></>}
-      {data.tests.map(x => <p key={x.id}><button onClick={() => open(x)}>{x.set} {teacher && `· ${x.studentId}`} · {x.status}</button></p>)}
-      <button onClick={load}>Refresh</button></>
+      {teacher && <>
+        <p><select value={set_} onChange={e => setSet(e.target.value)}><option value="">Question set</option>{data.sets.map(x => <option key={x}>{x}</option>)}</select>{' '}
+          <button disabled={busy || !set_} onClick={() => act({ action: 'assign', studentId, set: set_ })}>Assign to {studentId}</button></p>
+        <details><summary>Add questions</summary>
+          <p>Upload workbook: <input type="file" accept=".xlsx" onChange={upload} disabled={busy} /></p>
+          <input placeholder="Set name" value={nq.Set} onChange={e => setNq({ ...nq, Set: e.target.value })} />{' '}
+          <select value={nq.Type} onChange={e => setNq({ ...nq, Type: e.target.value })}>{['mcq', 'match', 'fill', 'descriptive'].map(x => <option key={x}>{x}</option>)}</select>
+          {['Question', 'Options', 'Answer'].map(f => <input key={f} style={{ width: '100%', marginTop: 8 }} placeholder={f === 'Options' ? 'Options: a|b|c (match: left=right|left=right)' : f} value={nq[f]} onChange={e => setNq({ ...nq, [f]: e.target.value })} />)}
+          <p><button disabled={busy || !nq.Set || !nq.Question} onClick={async () => { if (await api({ action: 'upload', rows: [nq] })) { setNq({ ...BLANK, Set: nq.Set }); await load(); setMsg('Question added'); } }}>Add question</button></p>
+        </details></>}
+      {!data.tests.some(x => same(x.studentId, studentId)) && <p>No teacher questions assigned yet.</p>}
+      {data.tests.filter(x => same(x.studentId, studentId)).map(x => <p key={x.id}><button className="row" onClick={() => open(x)}><span>{x.set}</span><em>{x.status}</em></button></p>)}
+      <button onClick={() => load()}>Refresh</button></>
     : <>
       <button onClick={() => setT(null)}>Back to list</button>
       {t.status === 'assigned' ? (teacher ? <p>Not submitted yet.</p> : <>
@@ -75,5 +86,13 @@ export default function TeacherQuestions() {
           : <><button onClick={() => act({ action: 'retake', id: t.id })}>Retake all</button>{' '}
             {t.questions.some(x => !(rev[x.id] || {}).correct) && <button onClick={() => act({ action: 'retake', id: t.id, wrongOnly: true })}>Retake incorrect</button>}</>}</>}
     </>}
-  </main>;
+  </div>;
 }
+
+const CSS = `.tq{background:var(--surf,#161d3f);border:1px solid var(--border,#2a3560);border-radius:16px;padding:22px;margin-bottom:18px;color:var(--text,#e2e8f0);font-size:14px;line-height:1.5}
+.tq h2{font-size:17px;margin:0}.tq h3{font-size:15px}.tq section{border-top:1px solid var(--border,#2a3560);padding:8px 0}
+.tq input:not([type=radio]):not([type=checkbox]),.tq select,.tq textarea{background:var(--surf2,#1e2850);color:inherit;border:1px solid var(--border,#2a3560);border-radius:10px;padding:10px 12px;font:inherit;max-width:100%}
+.tq input[type=radio],.tq input[type=checkbox]{accent-color:var(--teal,#00c6a7);margin-right:8px}
+.tq button{background:linear-gradient(135deg,var(--teal,#00c6a7),#0099cc);color:#fff;border:0;border-radius:10px;padding:10px 18px;font:600 13px inherit;cursor:pointer;margin:2px}
+.tq button:disabled{opacity:.4;cursor:default}.tq summary{cursor:pointer;font-weight:600}
+.tq button.row{display:flex;justify-content:space-between;width:100%;background:var(--surf2,#1e2850);color:inherit}.tq em{color:var(--teal,#00c6a7);text-transform:capitalize;font-style:normal}`;
