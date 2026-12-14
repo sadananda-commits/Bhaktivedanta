@@ -877,22 +877,22 @@ function CompletedTopicsTab({ learnProgress, learningModules, subjects, stepsFor
                     <div className="ct-title">{row.title}</div>
                     <div className="ct-meta">
                       <span className="ct-pill date">
-                        <i className="fa-solid fa-calendar-check" style={{ fontSize:'9px' }} />
+                        <i className="fa-solid fa-calendar-check" style={{ fontSize:'11px' }} />
                         {row.dateStr}
                       </span>
                       <span className="ct-pill time">
-                        <i className="fa-solid fa-stopwatch" style={{ fontSize:'9px' }} />
+                        <i className="fa-solid fa-stopwatch" style={{ fontSize:'11px' }} />
                         {row.timeStr}
                       </span>
                       {row.scoreStr && (
                         <span className="ct-pill score">
-                          <i className="fa-solid fa-star" style={{ fontSize:'9px' }} />
+                          <i className="fa-solid fa-star" style={{ fontSize:'11px' }} />
                           {row.scoreStr} correct
                         </span>
                       )}
                       {row.hasNewQ && (
                         <span className="ct-pill newq">
-                          <i className="fa-solid fa-bolt" style={{ fontSize:'9px' }} />
+                          <i className="fa-solid fa-bolt" style={{ fontSize:'11px' }} />
                           {row.newQCount} new question{row.newQCount !== 1 ? 's' : ''} added
                         </span>
                       )}
@@ -2601,7 +2601,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       {/* ── SUBJECT CHAMPIONS (server-filtered by Period) ── */}
                       <div className="sec-divider" style={{marginTop:0}}>
                         {t('p_subject_champions')}
-                        <span style={{marginLeft:'8px',fontWeight:400,fontSize:'10px',color:'var(--muted)'}}>
+                        <span style={{marginLeft:'8px',fontWeight:400,fontSize:'11px',color:'var(--muted)'}}>
                           {periodLabel}
                         </span>
                       </div>
@@ -2647,7 +2647,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       {/* ── WEIGHTED LEADERBOARD (assignment-scoped, accuracy-ranked) ── */}
                       <div className="sec-divider">
                         Weighted Leaderboard
-                        <span style={{marginLeft:'8px',fontWeight:400,fontSize:'10px',color:'var(--muted)'}}>
+                        <span style={{marginLeft:'8px',fontWeight:400,fontSize:'11px',color:'var(--muted)'}}>
                           Assigned questions only · min. 50 unique attempted · {periodLabel} · ranked by accuracy
                         </span>
                       </div>
@@ -2843,9 +2843,9 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                         border:`1px solid ${!classFilter?'rgba(0,198,167,.4)':'rgba(255,255,255,.1)'}`,
                         borderRadius:'12px',padding:'8px 16px',textAlign:'center',cursor:'pointer',transition:'all .2s',fontFamily:'var(--fb)'}}
                     >
-                      <div style={{fontSize:'10px',fontWeight:700,textTransform:'uppercase',letterSpacing:'.06em',color:!classFilter?'var(--teal)':'var(--muted)'}}>My Class</div>
+                      <div style={{fontSize:'11px',fontWeight:700,textTransform:'uppercase',letterSpacing:'.06em',color:!classFilter?'var(--teal)':'var(--muted)'}}>My Class</div>
                       <div style={{fontSize:'17px',fontWeight:900,color:!classFilter?'var(--teal)':'rgba(255,255,255,.6)',fontFamily:'var(--fd)'}}>{profile.classLevel}</div>
-                      <div style={{fontSize:'10px',color:'var(--muted)'}}>{studentAgeGroup}</div>
+                      <div style={{fontSize:'11px',color:'var(--muted)'}}>{studentAgeGroup}</div>
                     </button>
                   </div>
                   <div className="content">
@@ -2942,7 +2942,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       {/* Active filter summary label */}
                       {classFilter && (
                         <div style={{marginLeft:'auto',fontSize:'12px',color:'var(--muted)',fontWeight:600,display:'flex',alignItems:'center',gap:'6px'}}>
-                          <i className="fa-solid fa-filter" style={{fontSize:'10px'}} />
+                          <i className="fa-solid fa-filter" style={{fontSize:'11px'}} />
                           {classFilter==='all' ? 'All classes' : `${[...classFilter].sort().join(' + ')}`}
                           <button
                             onClick={()=>setClassFilter(null)}
@@ -3054,7 +3054,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                                   <span className="age-subj-name">{subjectName}</span>
                                   {/* Class badge when the sheet has tagged this subject for a specific class */}
                                   {subj.Class && (
-                                    <span style={{fontSize:'10px',fontWeight:700,padding:'2px 8px',borderRadius:'100px',
+                                    <span style={{fontSize:'11px',fontWeight:700,padding:'2px 8px',borderRadius:'100px',
                                       background:'rgba(255,255,255,.06)',color:'var(--muted)',border:'1px solid rgba(255,255,255,.08)'}}>
                                       {subj.Class}
                                     </span>
@@ -3148,11 +3148,11 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                                               <div style={{display:'flex',alignItems:'center',gap:'9px'}}>
                                                 <i className="fa-solid fa-folder-open" style={{color,fontSize:'12px'}} />
                                                 <span style={{fontWeight:700,color:'rgba(255,255,255,.85)',fontSize:'13px'}}>{module.Title}</span>
-                                                {stepsCount > 0 && <span style={{fontSize:'10px',padding:'1px 7px',borderRadius:'100px',background:`${color}22`,color,fontWeight:700}}>{stepsCount} step{stepsCount!==1?'s':''}</span>}
+                                                {stepsCount > 0 && <span style={{fontSize:'11px',padding:'1px 7px',borderRadius:'100px',background:`${color}22`,color,fontWeight:700}}>{stepsCount} step{stepsCount!==1?'s':''}</span>}
                                               </div>
                                               <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
                                                 {modDone && <i className="fa-solid fa-circle-check" style={{color:'#22c55e',fontSize:'13px'}} />}
-                                                <i className="fa-solid fa-chevron-right" style={{color:'var(--muted)',fontSize:'10px'}} />
+                                                <i className="fa-solid fa-chevron-right" style={{color:'var(--muted)',fontSize:'11px'}} />
                                               </div>
                                             </div>
                                             {/* Subtopics pills (from Subtopics column in sheet) */}
@@ -3547,7 +3547,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       <div className="sch-body"><div className="sch-subj">{u.Subject}</div><div className="sch-meta"><i className="fa-solid fa-user" style={{fontSize:'11px',marginRight:4}} />{u.Teacher}</div></div>
                       <div className="sch-right">
                         <div className="sch-time">{u.Time}</div><div className="sch-date">{u.Date}</div>
-                        <span style={{fontSize:'10px',fontWeight:700,padding:'2px 8px',borderRadius:'100px',marginTop:4,display:'inline-block',
+                        <span style={{fontSize:'11px',fontWeight:700,padding:'2px 8px',borderRadius:'100px',marginTop:4,display:'inline-block',
                           background:u.Mode==='Physical'?'rgba(34,197,94,.12)':u.Mode==='Online'?'rgba(59,130,246,.12)':'rgba(168,85,247,.12)',
                           color:u.Mode==='Physical'?'#4ade80':u.Mode==='Online'?'#60a5fa':'#c084fc'}}>{t(`sched_mode_${u.Mode.toLowerCase()}`)}</span>
                       </div>
@@ -3602,7 +3602,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       <div style={{fontFamily:'var(--fd)',fontSize:'22px',fontWeight:900,color:'#fff',marginBottom:'4px'}}>{profile.name}</div>
                       <div style={{fontSize:'13px',color:'var(--muted)',marginBottom:'6px'}}>{profile.id} · {profile.classLevel}</div>
                       <div style={{display:'inline-flex',alignItems:'center',gap:'6px',fontSize:'12px',fontWeight:700,padding:'4px 12px',borderRadius:'100px',background:'rgba(0,198,167,.1)',color:'var(--teal)',border:'1px solid rgba(0,198,167,.2)'}}>
-                        <i className="fa-solid fa-circle" style={{fontSize:'8px'}} /> {S.EnrolmentStatus} {t('p_student_suffix')}
+                        <i className="fa-solid fa-circle" style={{fontSize:'11px'}} /> {S.EnrolmentStatus} {t('p_student_suffix')}
                       </div>
                     </div>
                   </div>

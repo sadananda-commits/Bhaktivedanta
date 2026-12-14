@@ -870,14 +870,14 @@ function ParentPortalInner() {
           .ptsb-logo-icon{width:38px;height:38px;border-radius:10px;background:rgba(0,198,167,.15);
             display:flex;align-items:center;justify-content:center;color:var(--teal);font-size:16px;}
           .ptsb-brand{font-family:var(--fd);font-size:16px;font-weight:900;color:#fff;line-height:1.2;}
-          .ptsb-brand small{display:block;font-family:var(--fb);font-size:10px;font-weight:600;color:var(--teal);
+          .ptsb-brand small{display:block;font-family:var(--fb);font-size:11px;font-weight:600;color:var(--teal);
             text-transform:uppercase;letter-spacing:.06em;}
           .ptsb-user{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:12px;
             padding:14px;margin-bottom:24px;}
           .ptsb-name{font-weight:700;font-size:14px;color:#fff;margin-bottom:2px;}
           .ptsb-role{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
             color:var(--teal);margin-bottom:10px;}
-          .ptsb-sec{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+          .ptsb-sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
             color:var(--muted);margin-bottom:8px;padding:0 4px;}
           .ptsb-student{width:100%;display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;
             border:none;background:transparent;color:rgba(255,255,255,.6);font-family:var(--fb);font-size:13px;
@@ -891,7 +891,7 @@ function ParentPortalInner() {
           .ptsb-addpanel{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;
             padding:10px;margin:6px 4px 10px;}
           .ptsb-addtabs{display:flex;gap:4px;margin-bottom:8px;}
-          .ptsb-addtab{flex:1;font-size:10.5px;font-weight:700;padding:6px 4px;border-radius:7px;
+          .ptsb-addtab{flex:1;font-size:11px;font-weight:700;padding:6px 4px;border-radius:7px;
             border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;}
           .ptsb-addtab.active{background:rgba(0,198,167,.12);color:var(--teal);border-color:rgba(0,198,167,.3);}
           .ptsb-removebtn{width:26px;height:26px;flex-shrink:0;border-radius:7px;border:none;
@@ -936,7 +936,7 @@ function ParentPortalInner() {
             padding:3px 9px;border-radius:100px;background:rgba(245,166,35,.14);color:var(--accent);}
           /* Topic table */
           .pt-topic-t{width:100%;border-collapse:collapse;font-size:13px;}
-          .pt-topic-t th{text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+          .pt-topic-t th{text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;
             letter-spacing:.06em;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--border);}
           .pt-topic-t td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04);color:rgba(255,255,255,.8);}
           .pt-topic-t tr:last-child td{border-bottom:none;}

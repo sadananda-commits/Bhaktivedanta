@@ -842,10 +842,10 @@ function LearningModulePlayer({ module, steps: allSteps, progress, onSave, onAns
               title={timer.isPaused ? 'Timer paused — no activity for 5 min' : 'Time elapsed on this topic'}
             >
               <i className={`fa-solid ${timer.isPaused ? 'fa-pause' : 'fa-stopwatch'}`}
-                 style={{ fontSize: '9px', marginRight: '3px' }} />
+                 style={{ fontSize: '11px', marginRight: '3px' }} />
               {timer.displayStr}
               {timer.isPaused && (
-                <span style={{ marginLeft: '3px', fontSize: '9px', opacity: .65 }}>paused</span>
+                <span style={{ marginLeft: '3px', fontSize: '11px', opacity: .65 }}>paused</span>
               )}
             </span>
           )}

@@ -58,10 +58,10 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
         <select className="lp-jump-select" value={i} onChange={e => setI(Number(e.target.value))}>{list.map((_, n) => <option key={n} value={n}>{filled(ans[n]) ? '●' : '○'} Question {n + 1} of {list.length}</option>)}</select>
         {q.definition && <div className="lp-fs-teach"><i className="fa-solid fa-lightbulb lp-fs-teach-icon" /><p>{q.definition}</p></div>}
         <div className="lp-fs-question">{q.text}</div>{input()}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 24 }}>
+        <div className="qp-nav" style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 24 }}>
           <button style={{ ...nav, opacity: i ? 1 : .4 }} disabled={!i} onClick={() => setI(i - 1)}>← Previous</button>
           <button style={{ ...nav, opacity: i < list.length - 1 ? 1 : .4 }} disabled={i === list.length - 1} onClick={() => setI(i + 1)}>Next →</button></div>
-        <button onClick={submit} style={{ ...nav, position: 'fixed', right: 24, bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))', zIndex: 20, background: '#dc2626', borderColor: '#f87171' }}>Submit Paper</button></>}
+        <button className="qp-submit" onClick={submit} style={{ ...nav, position: 'fixed', right: 24, bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))', zIndex: 20, background: '#dc2626', borderColor: '#f87171' }}>Submit Paper</button></>}
     </div></div></div>;
 }
 
