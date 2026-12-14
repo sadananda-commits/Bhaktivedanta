@@ -18,7 +18,7 @@
 //   Date, Subject, Topic, ModuleID, Status ("correct"/"incorrect"), etc.
 
 import { CompletedTopics } from '../components/QuestionPapers';
-import TeacherQuestions from '../components/TeacherQuestions';
+import UploadQuestions from '../components/UploadQuestions';
 import Head from 'next/head';
 import Script from 'next/script';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -1198,8 +1198,8 @@ function ParentPortalInner() {
                         { id:'weekly',       icon:'fa-calendar-week',label:'Weekly Trends'    },
                         { id:'subjects',     icon:'fa-book-open',    label:'Subject Insights' },
                         { id:'assignments',  icon:'fa-list-check',   label:'Assignments'      },
-                        { id:'school',       icon:'fa-school',       label:'School'           },
                         { id:'completed',    icon:'fa-folder-open',   label:'Completed topics'  },
+                        { id:'upload',       icon:'fa-upload',        label:'Upload teacher questions' },
                       ].map(tb => (
                         <button key={tb.id} className={`pt-tab${tab===tb.id?' active':''}`} onClick={()=>setTab(tb.id)}>
                           <i className={`fa-solid ${tb.icon}`} style={{marginRight:'6px'}} />{tb.label}
@@ -1209,7 +1209,7 @@ function ParentPortalInner() {
 
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
                     {tab==='completed' && <CompletedTopics students={students} token={ptUser?.tqToken} />}
-                    {tab==='school' && <TeacherQuestions key={selectedStudentId} studentId={selectedStudentId} isTeacher students={students} token={ptUser?.tqToken} />}
+                    {tab==='upload' && <UploadQuestions token={ptUser?.tqToken} />}
                     {tab==='overview' && (
                       <>
                         {rows.length === 0 ? (

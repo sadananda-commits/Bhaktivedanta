@@ -35,6 +35,7 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
     if (!confirm(`⚠️ WARNING\n\nYou have answered ${count} of ${list.length} questions.\n${list.length - count} are NOT fully answered.\n\nDo you really want to submit?`)) return;
     setReady(false); setMsg('Saving…');
     const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), correct: q.correct || '', explanation: q.explanation || '' }));
+    
     const d = await tq({ action: 'complete', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
     if (d.ok) { setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
   }
@@ -64,27 +65,46 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
     </div></div></div>;
 }
 
-export function TeacherPapers({ studentId }) {
+export function TeacherPapers({ studentId, classLevel }) {
   const [papers, setPapers] = useState(null), [open, setOpen] = useState(null), [msg, setMsg] = useState('Loading papers…');
-  useEffect(() => { tq({ action: 'papers', studentId }).then(d => { if (d.error) setMsg(d.error); else { setPapers(d.papers); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } }); }, []);
+  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers(d.papers); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } }); }, []);
   if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => setOpen(null)} />;
   return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-file-lines" /> Teacher papers</h3><p>{msg}</p>
     {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{p.set} · {p.questions.length} questions · Start</button>)}</div>;
 }
 
+const CSS = `.ct{color:#f1f5f9;font-size:15px;line-height:1.6;margin-bottom:18px}.ct h3{font-size:20px;font-weight:800}
+.ct article{background:#161d3f;border:1px solid #2a3560;border-left:5px solid #f59e0b;border-radius:14px;padding:16px;margin-bottom:12px}.ct article.ok{border-left-color:#22c55e}
+.ct header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.ct small{display:block;color:#a5b4fc}
+.ct button{border:0;border-radius:9px;padding:9px 18px;font-weight:700;color:#fff;background:#6d28d9;cursor:pointer;margin-left:8px}.ct button.del{background:#b91c1c}
+.ct section{border-top:1px solid #2a3560;padding:12px 0}.ct dt{color:#94a3b8;font-size:12px;font-weight:700;text-transform:uppercase}.ct dd{margin:0 0 8px}
+.ct textarea{width:100%;box-sizing:border-box;background:#0f1638;color:#fff;border:1px solid #475569;border-radius:8px;padding:10px;font:inherit}`;
+
 export function CompletedTopics({ studentId, students, token }) {
-  const [items, setItems] = useState(null), [open, setOpen] = useState(''), [msg, setMsg] = useState('Loading…');
+  const [items, setItems] = useState(null), [open, setOpen] = useState(''), [rev, setRev] = useState([]), [msg, setMsg] = useState('Loading…');
   const teacher = !!students;
-  useEffect(() => { tq({ action: 'completed', studentId, token, studentIds: students?.map(x => x.studentId) })
-    .then(d => { if (d.error) setMsg(d.error); else { setItems(d.items); setMsg(''); } }); }, []);
+  const load = () => tq({ action: 'completed', studentId, token, studentIds: students?.map(x => x.studentId) })
+    .then(d => { if (d.error) setMsg(d.error); else { setItems(d.items); setMsg(''); } });
+  useEffect(() => { load(); }, []);
   const name = id => students.find(x => String(x.studentId).toLowerCase() === id.toLowerCase())?.studentName || id;
-  const cell = { border: '1px solid #2a3560', padding: 8, textAlign: 'left', verticalAlign: 'top' };
-  return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-folder-open" /> Completed topics</h3><p role="status">{msg}</p>
-    {items && !items.length && <p>Nothing completed yet.</p>}
-    {items?.map(x => <div key={x.id}>
-      <button className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} disabled={!teacher} onClick={() => setOpen(open === x.id ? '' : x.id)}>{teacher && `${name(x.studentId)} · `}{x.subject} · {x.topic} · {x.date}</button>
-      {teacher && open === x.id && <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-        <thead><tr>{['Question', 'Student’s answer', 'Correct answer', 'Explanation'].map(h => <th key={h} style={cell}>{h}</th>)}</tr></thead>
-        <tbody>{x.rows.map((r, n) => <tr key={n}><td style={cell}>{r.question}</td><td style={{ ...cell, color: r.given === r.correct ? '#4ade80' : '#f87171' }}>{r.given || 'Not answered'}</td><td style={cell}>{r.correct}</td><td style={cell}>{r.explanation}</td></tr>)}</tbody></table></div>}
-    </div>)}</div>;
+  const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : { ok: r.given.toLowerCase() === String(r.correct).toLowerCase(), struck: [], comment: '' })); };
+  const act = async body => { setMsg('Saving…'); const d = await tq({ ...body, token }); if (d.error) return setMsg(d.error); setOpen(''); await load(); };
+  const up = (n, v) => setRev(rev.map((r, k) => k === n ? { ...r, ...v } : r));
+  return <div className="ct"><style>{CSS}</style><h3><i className="fa-solid fa-folder-open" /> Completed topics</h3><p role="status">{msg}</p>
+    {items && !items.length && <p>Nothing here yet.</p>}
+    {items?.map(x => <article key={x.id} className={x.status ? 'ok' : ''}>
+      <header><div><b>{teacher ? name(x.studentId) : x.topic}</b><small>{teacher && `${x.topic} · `}{x.date} · {x.status ? 'Reviewed' : 'Awaiting review'}</small></div>
+        <div>{(teacher || x.status) && <button onClick={() => view(x)}>{open === x.id ? 'Close' : teacher ? 'Review' : 'View review'}</button>}
+          {teacher && <button className="del" onClick={() => confirm('Remove this from your list? The student keeps their copy.') && act({ action: 'archive', id: x.id })}>Delete</button>}</div></header>
+      {open === x.id && <>{x.rows.map((r, n) => { const v = rev[n] || { struck: [] };
+        return <section key={n}><b>{n + 1}. {r.question}</b><dl>
+          <dt>Student’s answer{teacher && ' (click a word to strike it)'}</dt>
+          <dd style={{ whiteSpace: 'pre-wrap' }}>{(r.given || 'Not answered').split(/(\s+)/).map((w, k) => <span key={k} onClick={() => teacher && up(n, { struck: v.struck.includes(k) ? v.struck.filter(z => z !== k) : [...v.struck, k] })} style={v.struck.includes(k) ? { textDecoration: 'line-through', color: '#f87171' } : undefined}>{w}</span>)}</dd>
+          <dt>Correct answer</dt><dd style={{ color: '#4ade80' }}>{r.correct || '—'}</dd>
+          <dt>Explanation</dt><dd>{r.explanation || '—'}</dd></dl>
+          {teacher ? <><label><input type="checkbox" checked={!!v.ok} onChange={e => up(n, { ok: e.target.checked })} /> Mark as correct</label>
+            <textarea placeholder="Teacher’s comment or corrected answer" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /></>
+            : <p><b>{v.ok ? '✓ Correct' : '✗ Needs work'}</b> {v.comment}</p>}</section>; })}
+        {teacher && <button onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button>}</>}
+    </article>)}</div>;
 }

@@ -31,7 +31,6 @@ import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
 import { ExamPlayer, CompletedTopics, TeacherPapers } from '../components/QuestionPapers';
-import TeacherQuestions from '../components/TeacherQuestions';
 import GroupChat from '../components/GroupChat';
 import ChatNotifications from '../components/ChatNotifications';
 import AssignmentNotifications from '../components/AssignmentNotifications';
@@ -2759,7 +2758,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                 subject or topic never needs a code change here — just add rows
                 to assignmentSubjects / learningModules / learningSteps above
                 (or their matching Sheet tabs once wired up). */}
-            {tab==='qpapers' && !activeModuleId && profile.id && <TeacherPapers studentId={profile.id} />}
+            {tab==='qpapers' && !activeModuleId && profile.id && <TeacherPapers studentId={profile.id} classLevel={profile.classLevel} />}
             {(tab==='assignments'||tab==='qpapers') && (<>
               {/* ── AGE-GROUP ASSIGNMENT DASHBOARD ──────────────────────────────
                   Shows content for this student's age group only (derived from
@@ -3325,7 +3324,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                 One row per chapter; "Start Quiz" opens the exact assigned
                 question range and marks the row Completed automatically on
                 finishing the last assigned question. */}
-            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <TeacherQuestions key={profile.id} studentId={profile.id} />}
+            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <TeacherPapers key={profile.id} studentId={profile.id} classLevel={profile.classLevel} />}
             {tab==='myassignments' && (
               activeMyAssignmentId ? (() => {
                 const row = myAssignments.find(a => a.AssignmentID === activeMyAssignmentId);
