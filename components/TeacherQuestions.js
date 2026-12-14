@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import * as XLSX from 'xlsx';
 const norm = s => String(s || '').trim().toLowerCase().split('|').map(x => x.trim()).sort().join('|');
 const auto = (q, a) => q.type === 'match' ? q.key.split('|').every((p, i) => (a || [])[i] === p.split('=')[1])
   : q.type !== 'descriptive' && norm(a) === norm(q.key);
@@ -27,13 +26,6 @@ export default function TeacherQuestions({ studentId = '', isTeacher = false, st
   const act = async body => { if (await api(body)) await load(); };
   const open = x => { setT(x); setI(0); setAns(x.answers);
     setRev(x.status === 'submitted' ? Object.fromEntries(x.questions.map(q => [q.id, { correct: auto(q, x.answers[q.id]), struck: [], comment: '' }])) : x.review); };
-  async function upload(e) {
-    const f = e.target.files[0]; if (!f) return;
-    const wb = XLSX.read(await f.arrayBuffer());
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets.Questions || wb.Sheets[wb.SheetNames[0]], { defval: '' }).filter(r => r.Question);
-    if (await api({ action: 'upload', rows })) { await load(); setMsg(`${rows.length} questions uploaded`); }
-    e.target.value = '';
-  }
   function input(q) {
     const a = ans[q.id] || '', set = v => setAns({ ...ans, [q.id]: v });
     const opts = list => <div className="lp-fs-opts">{list.map((o, n) => <button key={o} className="lp-fs-opt" aria-pressed={a === o} style={a === o ? { borderColor: '#8b5cf6', background: 'rgba(139,92,246,.15)' } : undefined} onClick={() => set(o)}><span className="lp-fs-letter">{String.fromCharCode(65 + n)}</span><span className="lp-fs-opt-text">{o}</span></button>)}</div>;
@@ -60,6 +52,7 @@ export default function TeacherQuestions({ studentId = '', isTeacher = false, st
     <div className="lp-bar-outer lp-fs-bar"><div className="lp-bar-fill" style={{ width: `${(i + 1) / t.questions.length * 100}%` }} /></div>
     <div className="lp-fs-body"><div className="lp-fs-inner">
       <select className="lp-jump-select" value={i} onChange={e => setI(Number(e.target.value))}>{t.questions.map((x, n) => <option key={x.id} value={n}>{ans[x.id] ? '●' : '○'} Question {n + 1} of {t.questions.length}</option>)}</select>
+      {q.definition && <div className="lp-fs-teach"><i className="fa-solid fa-lightbulb lp-fs-teach-icon" /><p>{q.topic && <b>{q.topic}: </b>}{q.definition}</p></div>}
       <div className="lp-fs-question">{q.text}</div>{input(q)}<p role="status">{msg}</p>
       <p><button disabled={!i} onClick={() => setI(i - 1)}>← Previous</button> <button disabled={i === t.questions.length - 1} onClick={() => setI(i + 1)}>Next →</button></p>
       <button className="lp-fs-submit" disabled={busy} onClick={() => confirm(`Submit? ${t.questions.filter(x => !ans[x.id]).length} unanswered.`) && act({ action: 'submit', id: t.id, answers: ans })}>Submit test</button>
@@ -72,13 +65,8 @@ export default function TeacherQuestions({ studentId = '', isTeacher = false, st
       {teacher && <>
         <p><select value={sid} onChange={e => setSid(e.target.value)}><option value="">Student</option>{students.map(x => <option key={x.studentId} value={x.studentId}>{x.studentName}</option>)}</select>{' '}<select value={set_} onChange={e => setSet(e.target.value)}><option value="">Question set</option>{data.sets.map(x => <option key={x}>{x}</option>)}</select>{' '}
           <button disabled={busy || !set_ || !sid} onClick={() => act({ action: 'assign', studentId: sid, set: set_ })}>Assign</button></p>
-        <details><summary>Add questions</summary>
-          <p>Upload workbook: <input type="file" accept=".xlsx" onChange={upload} disabled={busy} /></p>
-          <input placeholder="Set name" value={nq.Set} onChange={e => setNq({ ...nq, Set: e.target.value })} />{' '}
-          <select value={nq.Type} onChange={e => setNq({ ...nq, Type: e.target.value })}>{['mcq', 'match', 'fill', 'descriptive'].map(x => <option key={x}>{x}</option>)}</select>
-          {['Question', 'Options', 'Answer'].map(f => <input key={f} style={{ width: '100%', marginTop: 8 }} placeholder={f === 'Options' ? 'Options: a|b|c (match: left=right|left=right)' : f} value={nq[f]} onChange={e => setNq({ ...nq, [f]: e.target.value })} />)}
-          <p><button disabled={busy || !nq.Set || !nq.Question} onClick={async () => { if (await api({ action: 'upload', rows: [nq] })) { setNq({ ...BLANK, Set: nq.Set }); await load(); setMsg('Question added'); } }}>Add question</button></p>
-        </details></>}
+        <p><a href="/question-upload" target="_blank" rel="noreferrer" style={{ color: '#a78bfa' }}>Upload questions ↗</a></p>
+        </>}
       {!mine.length && <p>No teacher questions assigned yet.</p>}
       {mine.map(x => <div key={x.id} className="asgn-item asgn-item-v2"><div className="asgn-dot" style={{ background: '#a78bfa' }} />
         <div className="asgn-body" style={{ flex: 1, display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
