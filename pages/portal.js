@@ -30,6 +30,7 @@ const DISTINCT_CHART_COLORS = [
 import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
+import { ExamPlayer, CompletedTopics } from '../components/QuestionPapers';
 import TeacherQuestions from '../components/TeacherQuestions';
 import GroupChat from '../components/GroupChat';
 import ChatNotifications from '../components/ChatNotifications';
@@ -1301,6 +1302,7 @@ function PortalInner({ initialProfile }) {
   // ── Helpers ───────────────────────────────────────────────────────────────────
   const S          = cfg.settings;
   const NAV        = cfg.navigation.filter(t => isRowActive(t.Active));
+NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', Label:'Question Papers', 'Icon (FontAwesome solid)':'fa-file-lines' });
   // AMON / ASTAT: prefer real attendance API data when available, fall back to demo config.
   const realAtt   = realAttendance;
   const AMON       = realAtt
@@ -1988,7 +1990,7 @@ function PortalInner({ initialProfile }) {
     const params = new URLSearchParams(window.location.search);
     let changed = false;
 
-    if (tab === 'assignments' && activeModuleId) {
+    if ((tab==='assignments'||tab==='qpapers') && activeModuleId) {
       if (params.get('moduleId') !== activeModuleId) { params.set('moduleId', activeModuleId); changed = true; }
       if (params.has('assignmentId')) { params.delete('assignmentId'); changed = true; }
     } else if (tab === 'myassignments' && activeMyAssignmentId) {
@@ -2757,7 +2759,7 @@ function PortalInner({ initialProfile }) {
                 subject or topic never needs a code change here — just add rows
                 to assignmentSubjects / learningModules / learningSteps above
                 (or their matching Sheet tabs once wired up). */}
-            {tab==='assignments' && (<>
+            {(tab==='assignments'||tab==='qpapers') && (<>
               {/* ── AGE-GROUP ASSIGNMENT DASHBOARD ──────────────────────────────
                   Shows content for this student's age group only (derived from
                   profile.classLevel). Each subject is an expandable card showing
@@ -3292,7 +3294,8 @@ function PortalInner({ initialProfile }) {
                       );
                     }
                     if (!fullSteps) return null; // effect hasn't kicked off the fetch yet
-                    return (
+                    if (tab === 'qpapers') return <ExamPlayer key={activeModuleId} module={ASSIGN_LMOD.find(m=>m['Module ID']===activeModuleId) || chapterModuleMetaCache[activeModuleId]} steps={fullSteps} studentId={profile.id} onExit={()=>setActiveModuleId(null)} />;
+                  return (
                       <LearningModulePlayer
                         key={activeModuleId}
                         module={ASSIGN_LMOD.find(m=>m['Module ID']===activeModuleId) || chapterModuleMetaCache[activeModuleId]}
@@ -3509,6 +3512,7 @@ function PortalInner({ initialProfile }) {
             {/* ── COMPLETED TOPICS ──────────────────────────────────────────
                 Lists every module the student has finished, the date it was
                 completed, and the time taken (from the timer or sheet log). */}
+            {tab==='completedtopics' && <CompletedTopics studentId={profile.id} />}
             {tab==='completedtopics' && (
               <>
                 <div className="main-top">
