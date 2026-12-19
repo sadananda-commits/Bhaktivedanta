@@ -38,7 +38,7 @@ export default function UploadQuestions({ token }) {
   async function upload() {
     setBusy(true); setMsg('Uploading…');
     const d = await tq({ action: 'upload', rows, token });
-    if (d.ok) { setMsg(`✓ ${d.count} questions saved. Students in that class can now see them.`); setRows([]); } else setMsg(d.error || 'Upload failed');
+    if (d.ok) { setMsg(`✓ ${d.count} questions saved. Students in that class can now see them.${d.warning ? ' ⚠ ' + d.warning : ''}`); setRows([]); } else setMsg(d.error || 'Upload failed');
     setBusy(false);
   }
   const bad = rows.filter(r => r.bad);
