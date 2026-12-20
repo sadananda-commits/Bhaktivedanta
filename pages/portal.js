@@ -30,7 +30,7 @@ const DISTINCT_CHART_COLORS = [
 import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
-import { ExamPlayer, CompletedTopics, TeacherPapers, RetakePanel } from '../components/QuestionPapers';
+import { ExamPlayer, CompletedTopics, TeacherPapers, RetakePanel, copyLink } from '../components/QuestionPapers';
 import GroupChat from '../components/GroupChat';
 import ChatNotifications from '../components/ChatNotifications';
 import AssignmentNotifications from '../components/AssignmentNotifications';
@@ -3295,7 +3295,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       );
                     }
                     if (!fullSteps) return null; // effect hasn't kicked off the fetch yet
-                    if (tab === 'qpapers') return <ExamPlayer key={activeModuleId} module={ASSIGN_LMOD.find(m=>m['Module ID']===activeModuleId) || chapterModuleMetaCache[activeModuleId]} steps={fullSteps} studentId={profile.id} onExit={()=>setActiveModuleId(null)} />;
+                    if (tab === 'qpapers') return <ExamPlayer key={activeModuleId} module={ASSIGN_LMOD.find(m=>m['Module ID']===activeModuleId) || chapterModuleMetaCache[activeModuleId]} steps={fullSteps} studentId={profile.id} onExit={()=>setActiveModuleId(null)} shared={shareCopied} onShare={()=>copyLink(`${window.location.origin}/quiz?${new URLSearchParams({ mode:'paper', moduleId:activeModuleId||'', subject:activeAssignmentSubject||'', classLevel:profile.classLevel||'' })}`, ()=>{ setShareCopied(true); setTimeout(()=>setShareCopied(false),1800); })} />;
                   return (
                       <LearningModulePlayer
                         key={activeModuleId}

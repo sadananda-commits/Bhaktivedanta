@@ -34,6 +34,7 @@
 import Head from 'next/head';
 import Script from 'next/script';
 import { useRouter } from 'next/router';
+import { ExamPlayer, tq } from '../components/QuestionPapers';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { LanguageProvider, useLanguage } from '../lib/i18n';
 import { LearningModulePlayer } from '../components/QuizPlayer';
@@ -84,7 +85,8 @@ const GUEST_CSS = `
 function GuestQuizInner() {
   const router = useRouter();
   const { t } = useLanguage();
-  const { moduleId, subject, classLevel } = router.query;
+  const { moduleId, subject, classLevel, mode, tqset } = router.query;
+  const [paper, setPaper] = useState(null);
 
   // stage: loading | notfound | landing | name | quiz
   const [stage, setStage]   = useState('loading');
@@ -100,7 +102,12 @@ function GuestQuizInner() {
 
   useEffect(() => {
     if (!router.isReady) return;
-    if (!moduleId) { setStage('notfound'); return; }
+    if (!moduleId && !tqset) { setStage('notfound'); return; }
+    if (tqset) {
+      tq({ action: 'papers', classLevel }).then(d => { const p = (d.papers || []).find(x => x.set === tqset);
+        if (!p) return setStage('notfound'); setPaper(p); setModule({ Title: p.set, Subject: p.subject }); setSteps(p.questions); setStage('landing'); });
+      return;
+    }
     let cancelled = false;
     fetchChapterSteps(classLevel, subject, moduleId)
       .then(data => {
@@ -114,7 +121,7 @@ function GuestQuizInner() {
       })
       .catch(() => { if (!cancelled) setStage('notfound'); });
     return () => { cancelled = true; };
-  }, [router.isReady, moduleId, subject, classLevel]);
+  }, [router.isReady, moduleId, subject, classLevel, tqset]);
 
   // Mirrors portal.js's saveLearnProgress merge exactly (shallow patch merge)
   // — kept in memory only, never localStorage, since a guest has no account
@@ -265,6 +272,7 @@ function GuestQuizInner() {
                 {scoreLabel ? 'Create Free Account' : 'Sign Up For Unlimited Access'}
               </button>
             </div>
+            {mode === 'paper' ? <ExamPlayer guest module={module} steps={steps} paper={paper} studentId={guestId} onExit={() => router.push('/')} /> : (
             <LearningModulePlayer
               key={moduleId}
               module={module}
@@ -278,7 +286,7 @@ function GuestQuizInner() {
               timerConfig={{}}
               profile={{ id: guestId, name: guestName, classLevel: classLevel || '' }}
               t={t}
-            />
+            />)}
           </>
         )}
       </div>

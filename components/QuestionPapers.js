@@ -23,11 +23,16 @@ function fromStep(s, n) {
   return { ...base, type: 'mcq', many: right.length > 1, options: o.map(l => s[`Option ${l}`]), correct: o.filter(l => right.includes(l)).map(l => s[`Option ${l}`]).join(' | ') };
 }
 
-export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
+export function copyLink(url, flash) {
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(flash).catch(() => window.prompt('Copy this link:', url));
+  else window.prompt('Copy this link:', url);
+}
+
+export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared }) {
   const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
-  const load = () => { setDone(false); setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
+  const load = () => { setDone(false); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
     if (d.error) return setMsg(d.error);
     const old = d.items.find(x => x.moduleId === id), a = {};
     old?.rows.forEach(r => { const n = list.findIndex(q => q.text === r.question); if (n >= 0 && r.raw) a[n] = JSON.parse(r.raw); });
@@ -38,6 +43,7 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
   const show = (q, v) => q.type === 'match' ? pairText(q.options, v || []) : [].concat(v || []).join(' | ');
   async function submit() {
     if (!confirm(`⚠️ WARNING\n\nYou have answered ${count} of ${list.length} questions.\n${list.length - count} are NOT fully answered.\n\nDo you really want to submit?`)) return;
+    if (guest) { setDone(true); setMsg('✓ Thank you. Nothing is saved for guests. Create a free account to have your teacher review your answers.'); return; }
     setReady(false); setMsg('Saving…');
     const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), correct: q.correct || '', explanation: q.explanation || '' }));
     
@@ -54,7 +60,7 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
     return <textarea style={box} rows={q.type === 'fill' ? 1 : 8} placeholder="Type your answer here" value={v || ''} onChange={e => set(e.target.value)} />;
   }
   return <div className="lp-fullscreen">
-    <div className="lp-fs-header"><button className="lp-fs-back" onClick={onExit} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{title}</div></div>
+    <div className="lp-fs-header"><button className="lp-fs-back" onClick={onExit} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{title}</div>{onShare && <button className="asgn-share-btn" onClick={onShare} style={{ marginLeft: 'auto' }}><i className={`fa-solid ${shared ? 'fa-check' : 'fa-share-nodes'}`} /> {shared ? 'Copied!' : 'Share'}</button>}</div>
     <div className="lp-bar-outer lp-fs-bar"><div className="lp-bar-fill" style={{ width: `${list.length ? (i + 1) / list.length * 100 : 0}%` }} /></div>
     <div className="lp-fs-body"><div className="lp-fs-inner" style={{ paddingBottom: 100 }}>
       <p role="status">{msg}</p>
@@ -72,10 +78,12 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
 
 export function TeacherPapers({ studentId, classLevel }) {
   const [papers, setPapers] = useState(null), [open, setOpen] = useState(null), [msg, setMsg] = useState('Loading papers…');
-  const [rt, setRt] = useState([]);
+  const [rt, setRt] = useState([]), [copied, setCopied] = useState('');
+  const link = set => `${window.location.origin}/quiz?${new URLSearchParams({ mode: 'paper', tqset: set, classLevel: classLevel || '' })}`;
+  const share = set => copyLink(link(set), () => { setCopied(set); setTimeout(() => setCopied(''), 1800); });
   useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers(d.papers); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } });
     tq({ action: 'completed', studentId }).then(d => setRt((d.items || []).filter(x => x.status === 'retake').map(x => x.moduleId))); }, []);
-  if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => setOpen(null)} />;
+  if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => setOpen(null)} onShare={() => share(open.set)} shared={copied === open.set} />;
   return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-file-lines" /> Teacher papers</h3><p>{msg}</p>
     {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{p.set} · {p.questions.length} questions · {rt.includes(`TQ:${p.set}`) ? '↻ Retake requested' : 'Start'}</button>)}</div>;
 }
