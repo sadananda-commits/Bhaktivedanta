@@ -10,6 +10,11 @@ const pairText = (left, right) => left.map((l, i) => `${l} → ${right[i] || '�
 
 function fromStep(s, n) {
   const base = { qid: String(n), text: s.Question, explanation: s.Explanation || '' };
+  if (String(s['Question Type']).toLowerCase().replace(/[\s_-]/g, '').startsWith('fillin')) {
+    const o = L.filter(l => s[`Option ${l}`]).map(l => s[`Option ${l}`]), raw = String(s['Correct Option'] || '').trim();
+    const pick = o[L.indexOf(raw.toUpperCase())];
+    return { ...base, type: 'fill', options: o, correct: raw.length === 1 && pick ? pick : raw };
+  }
   if (String(s['Question Type']).trim().toLowerCase() === 'matchthefollowing') {
     const p = [...Array(10)].map((_, i) => [s[`Left ${i + 1}`], s[`Right ${i + 1}`]]).filter(x => x[0]);
     return { ...base, type: 'match', options: p.map(x => x[0]), choices: p.map(x => x[1]).sort(), correct: pairText(p.map(x => x[0]), p.map(x => x[1])) };
@@ -19,7 +24,7 @@ function fromStep(s, n) {
 }
 
 export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
-  const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.options.length);
+  const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
   const load = () => { setDone(false); setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
@@ -67,14 +72,16 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit }) {
 
 export function TeacherPapers({ studentId, classLevel }) {
   const [papers, setPapers] = useState(null), [open, setOpen] = useState(null), [msg, setMsg] = useState('Loading papers…');
-  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers(d.papers); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } }); }, []);
+  const [rt, setRt] = useState([]);
+  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers(d.papers); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } });
+    tq({ action: 'completed', studentId }).then(d => setRt((d.items || []).filter(x => x.status === 'retake').map(x => x.moduleId))); }, []);
   if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => setOpen(null)} />;
   return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-file-lines" /> Teacher papers</h3><p>{msg}</p>
-    {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{p.set} · {p.questions.length} questions · Start</button>)}</div>;
+    {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{p.set} · {p.questions.length} questions · {rt.includes(`TQ:${p.set}`) ? '↻ Retake requested' : 'Start'}</button>)}</div>;
 }
 
 const CSS = `.ct{color:#f1f5f9;font-size:15px;line-height:1.6;margin-bottom:18px}.ct h3{font-size:20px;font-weight:800}
-.ct article{background:#161d3f;border:1px solid #2a3560;border-left:5px solid #f59e0b;border-radius:14px;padding:16px;margin-bottom:12px}.ct article.ok{border-left-color:#22c55e}
+.ct article{background:#161d3f;border:1px solid #2a3560;border-left:5px solid #f59e0b;border-radius:14px;padding:16px;margin-bottom:12px}.ct article.ok{border-left-color:#22c55e}.ct article.rt{border-left-color:#38bdf8}.ct button.rtq{background:#0369a1}
 .ct header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.ct small{display:block;color:#a5b4fc}
 .ct button{border:0;border-radius:9px;padding:9px 18px;font-weight:700;color:#fff;background:#6d28d9;cursor:pointer;margin-left:8px}.ct button.del{background:#b91c1c}
 .ct section{border-top:1px solid #2a3560;padding:12px 0}.ct dt{color:#94a3b8;font-size:12px;font-weight:700;text-transform:uppercase}.ct dd{margin:0 0 8px}
@@ -92,9 +99,10 @@ export function CompletedTopics({ studentId, students, token }) {
   const up = (n, v) => setRev(rev.map((r, k) => k === n ? { ...r, ...v } : r));
   return <div className="ct"><style>{CSS}</style><h3><i className="fa-solid fa-folder-open" /> Completed topics</h3><p role="status">{msg}</p>
     {items && !items.length && <p>Nothing here yet.</p>}
-    {items?.map(x => <article key={x.id} className={x.status ? 'ok' : ''}>
-      <header><div><b>{teacher ? name(x.studentId) : x.topic}</b><small>{teacher && `${x.topic} · `}{x.date} · {x.status ? 'Reviewed' : 'Awaiting review'}</small></div>
+    {items?.map(x => <article key={x.id} className={x.status === 'retake' ? 'rt' : x.status ? 'ok' : ''}>
+      <header><div><b>{teacher ? name(x.studentId) : x.topic}</b><small>{teacher && `${x.topic} · `}{x.date} · {x.status === 'retake' ? 'Retake requested' : x.status ? 'Reviewed' : 'Awaiting review'}</small></div>
         <div>{(teacher || x.status) && <button onClick={() => view(x)}>{open === x.id ? 'Close' : teacher ? 'Review' : 'View review'}</button>}
+          {teacher && x.status === 'reviewed' && <button className="rtq" onClick={() => act({ action: 'retakereq', id: x.id })}>Ask for retake</button>}
           {teacher && <button className="del" onClick={() => confirm('Remove this from your list? The student keeps their copy.') && act({ action: 'archive', id: x.id })}>Delete</button>}</div></header>
       {open === x.id && <>{x.rows.map((r, n) => { const v = rev[n] || { struck: [] };
         return <section key={n}><b>{n + 1}. {r.question}</b><dl>
@@ -107,4 +115,12 @@ export function CompletedTopics({ studentId, students, token }) {
             : <p><b>{v.ok ? '✓ Correct' : '✗ Needs work'}</b> {v.comment}</p>}</section>; })}
         {teacher && <button onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button>}</>}
     </article>)}</div>;
+}
+
+export function RetakePanel({ studentId, onOpen }) {
+  const [list, setList] = useState([]);
+  useEffect(() => { tq({ action: 'completed', studentId }).then(d => setList((d.items || []).filter(x => x.status === 'retake' && !String(x.moduleId).startsWith('TQ:')))); }, []);
+  if (!list.length) return null;
+  return <div style={{ marginBottom: 18 }}><h3 style={{ color: '#38bdf8' }}><i className="fa-solid fa-rotate-right" /> Retake requested by your teacher</h3>
+    {list.map(x => <button key={x.id} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6, borderColor: '#38bdf8' }} onClick={() => onOpen(x.moduleId)}>{x.subject} · {x.topic} · Start retake</button>)}</div>;
 }

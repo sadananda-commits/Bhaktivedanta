@@ -30,7 +30,7 @@ const DISTINCT_CHART_COLORS = [
 import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
-import { ExamPlayer, CompletedTopics, TeacherPapers } from '../components/QuestionPapers';
+import { ExamPlayer, CompletedTopics, TeacherPapers, RetakePanel } from '../components/QuestionPapers';
 import GroupChat from '../components/GroupChat';
 import ChatNotifications from '../components/ChatNotifications';
 import AssignmentNotifications from '../components/AssignmentNotifications';
@@ -2758,6 +2758,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                 subject or topic never needs a code change here — just add rows
                 to assignmentSubjects / learningModules / learningSteps above
                 (or their matching Sheet tabs once wired up). */}
+            {tab==='qpapers' && !activeModuleId && profile.id && <RetakePanel studentId={profile.id} onOpen={mid => { const m = ASSIGN_LMOD.find(x => x['Module ID'] === mid); if (m) { setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />}
             {tab==='qpapers' && !activeModuleId && profile.id && <TeacherPapers studentId={profile.id} classLevel={profile.classLevel} />}
             {(tab==='assignments'||tab==='qpapers') && (<>
               {/* ── AGE-GROUP ASSIGNMENT DASHBOARD ──────────────────────────────
@@ -3299,7 +3300,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
                       <LearningModulePlayer
                         key={activeModuleId}
                         module={ASSIGN_LMOD.find(m=>m['Module ID']===activeModuleId) || chapterModuleMetaCache[activeModuleId]}
-                        steps={fullSteps}
+                        steps={fullSteps.filter(x => !/^fillin/.test(String(x['Question Type']||'').toLowerCase().replace(/[\s_-]/g,'')) || x['Option A'])}
                         progress={learnProgress[activeModuleId]}
                         onSave={patch=>saveLearnProgress(activeModuleId, patch)}
                         onAnswer={recordAnswer}
