@@ -1957,6 +1957,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
       moduleId:   activeModuleId || '',
       subject:    activeAssignmentSubject || '',
       classLevel: profile.classLevel || '',
+      ...(tab === 'qpapers' ? { mode: 'paper' } : {}),
     });
     const url = `${window.location.origin}/quiz?${qs.toString()}`;
     const flash = () => { setShareCopied(true); setTimeout(() => setShareCopied(false), 1800); };
@@ -1965,7 +1966,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
     } else {
       window.prompt(t('p_copy_link_prompt') || 'Copy this link:', url);
     }
-  }, [t, activeModuleId, activeAssignmentSubject, profile.classLevel]);
+  }, [t, tab, activeModuleId, activeAssignmentSubject, profile.classLevel]);
 
   // Reflect the currently open quiz in the URL (via replaceState, so it
   // doesn't spam the browser's back-button history) so the address bar
