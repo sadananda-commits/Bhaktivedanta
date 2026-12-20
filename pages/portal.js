@@ -1923,7 +1923,12 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
   }, [profile.id, profile.name]);
 
   // Leaving the Assignments tab always returns to Subject selection (Step 1) next time it's opened.
-  useEffect(() => { if (tab !== 'assignments') { setActiveModuleId(null); setActiveAssignmentSubject(null); } }, [tab]);
+  const prevTabRef = useRef(tab);
+useEffect(() => {
+  const prev = prevTabRef.current; prevTabRef.current = tab;
+  const bank = x => x === 'assignments' || x === 'qpapers';
+  if (!bank(tab) || (bank(prev) && prev !== tab)) { setActiveModuleId(null); setActiveAssignmentSubject(null); }
+}, [tab]);
   useEffect(() => { if (tab !== 'myassignments') { setActiveMyAssignmentId(null); } }, [tab]);
 
   // ── Shareable quiz links ─────────────────────────────────────────────────
@@ -2018,6 +2023,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
     const moduleId = params.get('moduleId');
     const linkClassLevel = params.get('classLevel'); // from a public /quiz share link (see pages/quiz.js)
     const linkSubject    = params.get('subject');     // ditto
+    const targetTab      = params.get('mode') === 'paper' ? 'qpapers' : 'assignments'; // paper share links open Question Papers
     const assignmentId = params.get('assignmentId');
     if (!moduleId && !assignmentId) { deepLinkAppliedRef.current = true; return; }
 
@@ -2026,7 +2032,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
       if (mod) {
         setActiveAssignmentSubject(mod.Subject);
         setActiveModuleId(moduleId);
-        setTab('assignments');
+        setTab(targetTab);
         deepLinkAppliedRef.current = true;
         return;
       }
@@ -2042,7 +2048,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
         setModuleClassOverrides(prev => ({ ...prev, [moduleId]: linkClassLevel }));
         setActiveAssignmentSubject(linkSubject);
         setActiveModuleId(moduleId);
-        setTab('assignments');
+        setTab(targetTab);
       }
       // Either way, we've done everything we can with the info in the URL —
       // stop retrying. (If linkClassLevel/linkSubject were missing, or the

@@ -161,9 +161,9 @@ function GuestQuizInner() {
     // fetch this exact chapter directly when it isn't in the signed-in
     // account's own-class Question Bank list — see the deepLinkAppliedRef
     // effect in portal.js.
-    const qs = new URLSearchParams({ moduleId: moduleId || '', subject: subject || '', classLevel: classLevel || '' });
+    const qs = new URLSearchParams({ moduleId: moduleId || '', subject: subject || '', classLevel: classLevel || '', ...(mode === 'paper' ? { mode: 'paper' } : {}) });
     router.push(`/portal?${qs.toString()}`);
-  }, [router, moduleId, subject, classLevel]);
+  }, [router, moduleId, subject, classLevel, mode]);
 
   // Sends a brand-new visitor to the homepage's enrollment section
   // (index.js has no separate /enroll route — it's the #enroll anchor on
