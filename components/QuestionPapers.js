@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { copyLink } from '../lib/copyLink';
+import { useState, useEffect, useRef } from 'react';
 
 export async function tq(body) {
   try { return await (await fetch('/api/teacher-questions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(); }
@@ -23,34 +24,47 @@ function fromStep(s, n) {
   return { ...base, type: 'mcq', many: right.length > 1, options: o.map(l => s[`Option ${l}`]), correct: o.filter(l => right.includes(l)).map(l => s[`Option ${l}`]).join(' | ') };
 }
 
-export function copyLink(url, flash) {
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(flash).catch(() => window.prompt('Copy this link:', url));
-  else window.prompt('Copy this link:', url);
-}
+
+
+const markOk = r => { try { return JSON.parse(r.review).ok === true; } catch { return false; } };
+const isDone = x => x.status === 'reviewed' && x.rows.every(markOk);
+const isReturned = x => x.status === 'retake' || (x.status === 'reviewed' && !isDone(x));
+const picked = {}; // retake choice made on the Assignments page
 
 export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared, onSubmitted }) {
   const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
-  const load = () => { setDone(false); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
+  const [only, setOnly] = useState(null), [choice, setChoice] = useState(null), mode = useRef(null);
+  const load = () => { setDone(false); setOnly(null); setChoice(null); setI(0); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
     if (d.error) return setMsg(d.error);
     const old = d.items.find(x => x.moduleId === id), a = {};
+    if (old && isDone(old)) { setReady(false); return setMsg('✓ All answers are correct. See Completed Topics.'); }
+    const back = old && isReturned(old);
+    mode.current = back ? mode.current || picked[id] || null : null; delete picked[id];
+    if (back && !mode.current) { setReady(false); setChoice(old); return setMsg('Your teacher has returned this test.'); }
+    if (mode.current === 'all') { setAns({}); setReady(true); return setMsg('Full retake: answer every question again.'); }
+    if (mode.current === 'wrong') {
+      const wrong = list.map((q, n) => n).filter(n => !old.rows.some(r => r.question === list[n].text && markOk(r)));
+      setOnly(wrong); }
     old?.rows.forEach(r => { const n = list.findIndex(q => q.text === r.question); if (n >= 0 && r.raw) a[n] = JSON.parse(r.raw); });
     setAns(a); setReady(true); setMsg(old ? 'Your last answers are filled in. Change any and submit again.' : ''); }); };
   useEffect(load, [id, studentId]);
   const filled = v => Array.isArray(v) ? v.some(Boolean) : !!String(v || '').trim();
-  const count = list.filter((_, n) => filled(ans[n])).length;
+  const shown = only || list.map((_, n) => n);
+  const count = shown.filter(n => filled(ans[n])).length;
+  const retake = m => { mode.current = m; load(); };
   const show = (q, v) => q.type === 'match' ? pairText(q.options, v || []) : [].concat(v || []).join(' | ');
   async function submit() {
-    if (!confirm(`⚠️ WARNING\n\nYou have answered ${count} of ${list.length} questions.\n${list.length - count} are NOT fully answered.\n\nDo you really want to submit?`)) return;
+    if (!confirm(`⚠️ WARNING\n\nYou have answered ${count} of ${shown.length} questions.\n${shown.length - count} are NOT fully answered.\n\nDo you really want to submit?`)) return;
     if (guest) { setDone(true); setMsg('✓ Thank you. Nothing is saved for guests. Create a free account to have your teacher review your answers.'); return; }
     setReady(false); setMsg('Saving…');
     const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), type: q.type, correct: q.correct || '', explanation: q.explanation || '' }));
     
-    const d = await tq({ action: 'complete', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
-    if (d.ok) { onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
+    const d = await tq({ action: 'complete', keepCorrect: mode.current !== 'all', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
+    if (d.ok) { mode.current = null; onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
   }
-  const q = list[i], v = ans[i], set = x => setAns({ ...ans, [i]: x });
+  const at = shown[i], q = list[at], v = ans[at], set = x => setAns({ ...ans, [at]: x });
   const nav = { fontWeight: 800, fontSize: 17, padding: '14px 28px', borderRadius: 12, border: '2px solid #8b5cf6', background: '#2a2160', color: '#fff', cursor: 'pointer' };
   const box = { width: '100%', boxSizing: 'border-box', padding: 14, borderRadius: 10, border: '1px solid #2a3560', background: '#1e2850', color: '#e2e8f0', font: 'inherit' };
   function input() {
@@ -61,17 +75,18 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
   }
   return <div className="lp-fullscreen">
     <div className="lp-fs-header"><button className="lp-fs-back" onClick={onExit} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{title}</div>{onShare && <button className="asgn-share-btn" onClick={onShare} style={{ marginLeft: 'auto' }}><i className={`fa-solid ${shared ? 'fa-check' : 'fa-share-nodes'}`} /> {shared ? 'Copied!' : 'Share'}</button>}</div>
-    <div className="lp-bar-outer lp-fs-bar"><div className="lp-bar-fill" style={{ width: `${list.length ? (i + 1) / list.length * 100 : 0}%` }} /></div>
+    <div className="lp-bar-outer lp-fs-bar"><div className="lp-bar-fill" style={{ width: `${list.length ? (i + 1) / shown.length * 100 : 0}%` }} /></div>
     <div className="lp-fs-body"><div className="lp-fs-inner" style={{ paddingBottom: 100 }}>
       <p role="status">{msg}</p>
-      {done && <button style={nav} onClick={() => { setI(0); load(); }}>Retake / change answers</button>}
+      {done && !guest && <button style={nav} onClick={load}>Change answers</button>}
+      {choice && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}><button style={nav} onClick={() => retake('all')}>Retake complete test</button><button style={nav} onClick={() => retake('wrong')}>Retake incorrect only</button></div>}
       {ready && !done && q && <>
-        <select className="lp-jump-select" value={i} onChange={e => setI(Number(e.target.value))}>{list.map((_, n) => <option key={n} value={n}>{filled(ans[n]) ? '●' : '○'} Question {n + 1} of {list.length}</option>)}</select>
+        <select className="lp-jump-select" value={i} onChange={e => setI(Number(e.target.value))}>{shown.map((x, n) => <option key={x} value={n}>{filled(ans[x]) ? '●' : '○'} Question {n + 1} of {shown.length}</option>)}</select>
         {q.definition && <div className="lp-fs-teach"><i className="fa-solid fa-lightbulb lp-fs-teach-icon" /><p>{q.definition}</p></div>}
         <div className="lp-fs-question">{q.text}</div>{input()}
         <div className="qp-nav" style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 24 }}>
           <button style={{ ...nav, opacity: i ? 1 : .4 }} disabled={!i} onClick={() => setI(i - 1)}>← Previous</button>
-          <button style={{ ...nav, opacity: i < list.length - 1 ? 1 : .4 }} disabled={i === list.length - 1} onClick={() => setI(i + 1)}>Next →</button></div>
+          <button style={{ ...nav, opacity: i < shown.length - 1 ? 1 : .4 }} disabled={i >= shown.length - 1} onClick={() => setI(i + 1)}>Next →</button></div>
         <button className="qp-submit" onClick={submit} style={{ ...nav, position: 'fixed', right: 24, bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))', zIndex: 20, background: '#dc2626', borderColor: '#f87171' }}>Submit Paper</button></>}
     </div></div></div>;
 }
@@ -101,7 +116,7 @@ export function CompletedTopics({ studentId, students, token }) {
   const [items, setItems] = useState(null), [open, setOpen] = useState(''), [rev, setRev] = useState([]), [msg, setMsg] = useState('Loading…');
   const teacher = !!students;
   const load = () => tq({ action: 'completed', studentId, token, studentIds: students?.map(x => x.studentId) })
-    .then(d => { if (d.error) setMsg(d.error); else { setItems(d.items); setMsg(''); } });
+    .then(d => { if (d.error) setMsg(d.error); else { setItems(students ? d.items : d.items.filter(isDone)); setMsg(''); } });
   useEffect(() => { load(); }, []);
   const name = id => students.find(x => String(x.studentId).toLowerCase() === id.toLowerCase())?.studentName || id;
   const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : { ok: r.type === 'mcq' && r.given ? r.given.trim().toLowerCase() === String(r.correct).trim().toLowerCase() : null, comment: '' })); };
@@ -121,7 +136,7 @@ export function CompletedTopics({ studentId, students, token }) {
               : <b>{v.ok === true ? '✓ Correct' : v.ok === false ? '✗ Incorrect' : '—'}</b>}</td>
             <td>{teacher ? <textarea rows={2} placeholder="Explain or correct…" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /> : v.comment || '—'}</td></tr>; })}</tbody></table></div>
         {teacher && <p style={{ margin: '12px 0 0' }}><b>{rev.filter(r => r.ok === true).length} correct · {rev.filter(r => r.ok === false).length} incorrect · {rev.filter(r => r.ok == null).length} not marked</b>
-          <button onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button></p>}</>}
+          <button disabled={rev.some(r => r.ok == null)} onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button></p>}</>}
     </article>)}</div>;
 }
 
@@ -140,4 +155,26 @@ export function AssignedPaper({ row, studentId, classLevel, onExit }) {
   if (!paper) return <div className="card"><button className="lp-back" onClick={onExit}>← Back</button><p>{msg}</p></div>;
   return <ExamPlayer paper={paper} studentId={studentId} onExit={onExit}
     onSubmitted={() => fetch('/api/student/complete-assignment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignmentId: row.AssignmentID }) }).catch(() => {})} />;
+}
+
+export function ReturnedPapers({ studentId, classLevel, onOpenModule }) {
+  const [items, setItems] = useState([]), [paper, setPaper] = useState(null), [msg, setMsg] = useState('');
+  const load = () => tq({ action: 'completed', studentId }).then(d => setItems((d.items || []).filter(isReturned)));
+  useEffect(() => { load(); }, [studentId]);
+  async function open(x, m) {
+    picked[x.moduleId] = m;
+    if (!String(x.moduleId).startsWith('TQ:')) return onOpenModule(x.moduleId);
+    setMsg('Loading…');
+    const d = await tq({ action: 'papers', studentId, classLevel });
+    const p = (d.papers || []).find(y => `TQ:${y.set}` === x.moduleId);
+    setMsg(p ? '' : d.error || 'This paper is no longer available.'); if (p) setPaper(p);
+  }
+  if (paper) return <ExamPlayer paper={paper} studentId={studentId} onExit={() => { setPaper(null); load(); }} />;
+  if (!items.length) return null;
+  return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-rotate-right" /> Returned by your teacher</h3><p role="status">{msg}</p>
+    {items.map(x => <div key={x.id} className="card" style={{ padding: 14, marginBottom: 8, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+      <b style={{ flex: 1 }}>{x.topic}</b>
+      <button className="btn-outline" onClick={() => open(x, 'all')}>Retake complete test</button>
+      {x.rows.some(r => !markOk(r)) && <button className="btn-outline" onClick={() => open(x, 'wrong')}>Retake incorrect only</button>}
+    </div>)}</div>;
 }
