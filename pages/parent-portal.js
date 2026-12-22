@@ -19,6 +19,7 @@
 
 import { CompletedTopics } from '../components/QuestionPapers';
 import UploadQuestions from '../components/UploadQuestions';
+import { TQAllocate, TQStats } from '../components/TQAllocate';
 import Head from 'next/head';
 import Script from 'next/script';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -1210,6 +1211,7 @@ function ParentPortalInner() {
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
                     {tab==='completed' && <CompletedTopics students={students} token={ptUser?.tqToken} />}
                     {tab==='upload' && <UploadQuestions token={ptUser?.tqToken} />}
+                    {tab==='overview' && selectedStudentId && <TQStats mode="overview" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='overview' && (
                       <>
                         {rows.length === 0 ? (
@@ -1257,6 +1259,7 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── DAILY ACTIVITY TAB ──────────────────────────── */}
+                    {tab==='daily' && selectedStudentId && <TQStats mode="daily" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='daily' && (
                       <>
                         <div style={{display:'flex',justifyContent:'flex-end',marginBottom:'16px',gap:'8px',alignItems:'center'}}>
@@ -1312,6 +1315,7 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── WEEKLY TRENDS TAB ───────────────────────────── */}
+                    {tab==='weekly' && selectedStudentId && <TQStats mode="weekly" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='weekly' && (
                       <>
                         <div className="pt-card">
@@ -1346,6 +1350,7 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── SUBJECT INSIGHTS TAB ────────────────────────── */}
+                    {tab==='subjects' && selectedStudentId && <TQStats mode="subjects" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='subjects' && (
                       <>
                         {subjects.length === 0 ? (
@@ -1438,6 +1443,7 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── ASSIGNMENTS TAB ─────────────────────────────── */}
+                    {tab==='assignments' && selectedStudentId && <TQAllocate studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='assignments' && (() => {
                       const asgns = selectedStudent?.assignments || [];
                       const todayStr = new Date().toISOString().slice(0,10);

@@ -78,14 +78,14 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
 
 export function TeacherPapers({ studentId, classLevel }) {
   const [papers, setPapers] = useState(null), [open, setOpen] = useState(null), [msg, setMsg] = useState('Loading papers…');
-  const [rt, setRt] = useState([]), [copied, setCopied] = useState('');
+  const [assigned, setAssigned] = useState([]), [rt, setRt] = useState([]), [copied, setCopied] = useState('');
   const link = set => `${window.location.origin}/quiz?${new URLSearchParams({ mode: 'paper', tqset: set, classLevel: classLevel || '' })}`;
   const share = set => copyLink(link(set), () => { setCopied(set); setTimeout(() => setCopied(''), 1800); });
-  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers(d.papers); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } });
+  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers([...d.papers].sort((a, b) => (d.assigned || []).includes(b.set) - (d.assigned || []).includes(a.set))); setAssigned(d.assigned || []); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } });
     tq({ action: 'completed', studentId }).then(d => setRt((d.items || []).filter(x => x.status === 'retake').map(x => x.moduleId))); }, []);
   if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => setOpen(null)} onShare={() => share(open.set)} shared={copied === open.set} />;
   return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-file-lines" /> Teacher papers</h3><p>{msg}</p>
-    {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{p.set} · {p.questions.length} questions · {rt.includes(`TQ:${p.set}`) ? '↻ Retake requested' : 'Start'}</button>)}</div>;
+    {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{assigned.includes(p.set) ? '★ Assigned: ' : ''}{p.set} · {p.questions.length} questions · {rt.includes(`TQ:${p.set}`) ? '↻ Retake requested' : 'Start'}</button>)}</div>;
 }
 
 const CSS = `.ct{color:#f1f5f9;font-size:15px;line-height:1.6;margin-bottom:18px}.ct h3{font-size:20px;font-weight:800}
