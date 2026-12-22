@@ -1068,6 +1068,15 @@ function ParentPortalInner() {
                 </div>
 
 				
+                <button
+                  className="ptsb-student"
+                  style={{ width: '100%', marginBottom: '10px' }}
+                  onClick={() => window.location.assign('https://digital-library-five-red.vercel.app/login')}
+                >
+                  <div className="ptsb-student-av"><i className="fa-solid fa-book-open" /></div>
+                  <div style={{fontWeight:700,color:'inherit'}}>Library</div>
+                </button>
+
                  {(ptUser?.role === 'Teacher' || ptUser?.role === 'Parent') && (
                   <button
                     className={`ptsb-student${mainView==='quizzes' ? ' active' : ''}`}
