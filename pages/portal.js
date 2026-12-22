@@ -2359,7 +2359,6 @@ useEffect(() => {
                 question range and marks the row Completed automatically on
                 finishing the last assigned question. */}
             {tab==='myassignments' && !activeMyAssignmentId && profile.id && <ReturnedPapers key={`r-${profile.id}`} studentId={profile.id} assignedIds={myAssignments.map(a => a.ModuleID)} onOpenModule={mid => { const m = ASSIGN_LMOD.find(x => x['Module ID'] === mid); if (m) { setTab('qpapers'); setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />}
-            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <TeacherPapers key={profile.id} studentId={profile.id} classLevel={profile.classLevel} />}
             {tab==='myassignments' && (
               activeMyAssignmentId ? (() => {
                 const row = myAssignments.find(a => a.AssignmentID === activeMyAssignmentId);

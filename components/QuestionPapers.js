@@ -173,10 +173,18 @@ export function RetakeButtons({ item, onPick }) {
   </div>;
 }
 
-export function ReturnedPapers({ studentId, assignedIds, onOpenModule }) {
-  const [all] = useReturned(studentId);
-  const items = all.filter(x => !String(x.moduleId).startsWith('TQ:') && !assignedIds.includes(x.moduleId));
+export function ReturnedPapers({ studentId, classLevel, assignedIds, onOpenModule }) {
+  const [all, reload] = useReturned(studentId), [paper, setPaper] = useState(null), [msg, setMsg] = useState('');
+  async function open(id) {
+    if (!String(id).startsWith('TQ:')) return onOpenModule(id);
+    setMsg('Loading…');
+    const d = await tq({ action: 'papers', studentId, classLevel });
+    const p = (d.papers || []).find(y => `TQ:${y.set}` === id);
+    setMsg(p ? '' : d.error || 'This paper is no longer available.'); if (p) setPaper(p);
+  }
+  const items = all.filter(x => !assignedIds.includes(x.moduleId));
+  if (paper) return <ExamPlayer paper={paper} studentId={studentId} onExit={() => { setPaper(null); reload(); }} />;
   if (!items.length) return null;
-  return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-rotate-right" /> Returned by your teacher</h3>
-    {items.map(x => <div key={x.id} className="card" style={{ padding: 14, marginBottom: 8 }}><b>{x.topic}</b><RetakeButtons item={x} onPick={onOpenModule} /></div>)}</div>;
+  return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-rotate-right" /> Returned by your teacher</h3><p role="status">{msg}</p>
+    {items.map(x => <div key={x.id} className="card" style={{ padding: 14, marginBottom: 8 }}><b>{x.topic}</b><RetakeButtons item={x} onPick={open} /></div>)}</div>;
 }
