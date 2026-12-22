@@ -30,7 +30,7 @@ const DISTINCT_CHART_COLORS = [
 import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
-import { ExamPlayer, CompletedTopics, TeacherPapers, RetakePanel, copyLink } from '../components/QuestionPapers';
+import { ExamPlayer, CompletedTopics, TeacherPapers, RetakePanel, copyLink, AssignedPaper } from '../components/QuestionPapers';
 import GroupChat from '../components/GroupChat';
 import ChatNotifications from '../components/ChatNotifications';
 import AssignmentNotifications from '../components/AssignmentNotifications';
@@ -3337,7 +3337,8 @@ useEffect(() => {
               activeMyAssignmentId ? (() => {
                 const row = myAssignments.find(a => a.AssignmentID === activeMyAssignmentId);
                 if (!row) { setActiveMyAssignmentId(null); return null; }
-                const module = LMOD.find(m => m['Module ID'] === row.ModuleID);
+                if (String(row.ModuleID).startsWith('TQ:')) return <AssignedPaper row={row} studentId={profile.id} classLevel={profile.classLevel} onExit={() => setActiveMyAssignmentId(null)} />;
+                  const module = LMOD.find(m => m['Module ID'] === row.ModuleID);
                 // Cheap count check — cfg.learningSteps is summary-mode (Module
                 // ID + Class only), so .length is accurate without needing the
                 // full-content fetch just to check whether any questions exist.

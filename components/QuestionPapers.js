@@ -28,7 +28,7 @@ export function copyLink(url, flash) {
   else window.prompt('Copy this link:', url);
 }
 
-export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared }) {
+export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared, onSubmitted }) {
   const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
@@ -48,7 +48,7 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
     const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), type: q.type, correct: q.correct || '', explanation: q.explanation || '' }));
     
     const d = await tq({ action: 'complete', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
-    if (d.ok) { setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
+    if (d.ok) { onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
   }
   const q = list[i], v = ans[i], set = x => setAns({ ...ans, [i]: x });
   const nav = { fontWeight: 800, fontSize: 17, padding: '14px 28px', borderRadius: 12, border: '2px solid #8b5cf6', background: '#2a2160', color: '#fff', cursor: 'pointer' };
@@ -131,4 +131,13 @@ export function RetakePanel({ studentId, onOpen }) {
   if (!list.length) return null;
   return <div style={{ marginBottom: 18 }}><h3 style={{ color: '#38bdf8' }}><i className="fa-solid fa-rotate-right" /> Retake requested by your teacher</h3>
     {list.map(x => <button key={x.id} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6, borderColor: '#38bdf8' }} onClick={() => onOpen(x.moduleId)}>{x.subject} · {x.topic} · Start retake</button>)}</div>;
+}
+
+export function AssignedPaper({ row, studentId, classLevel, onExit }) {
+  const [paper, setPaper] = useState(null), [msg, setMsg] = useState('Loading…');
+  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { const p = (d.papers || []).find(x => `TQ:${x.set}` === row.ModuleID);
+    if (p) setPaper(p); else setMsg('This teacher paper could not be found for your class. Ask your teacher to check the class on it.'); }); }, [row.ModuleID]);
+  if (!paper) return <div className="card"><button className="lp-back" onClick={onExit}>← Back</button><p>{msg}</p></div>;
+  return <ExamPlayer paper={paper} studentId={studentId} onExit={onExit}
+    onSubmitted={() => fetch('/api/student/complete-assignment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignmentId: row.AssignmentID }) }).catch(() => {})} />;
 }

@@ -17,9 +17,9 @@
 // Analytics derived from StudentProgress rows (one row per answered question):
 //   Date, Subject, Topic, ModuleID, Status ("correct"/"incorrect"), etc.
 
-import { CompletedTopics } from '../components/QuestionPapers';
+import { CompletedTopics, tq } from '../components/QuestionPapers';
 import UploadQuestions from '../components/UploadQuestions';
-import { TQAllocate, TQStats } from '../components/TQAllocate';
+
 import Head from 'next/head';
 import Script from 'next/script';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -180,7 +180,7 @@ const subjectColor = s => SUBJECT_COLORS[s] || '#00c6a7';
 // all come live from the same Google Sheet the Student Portal reads
 // (/api/portal-config) — editing that sheet is the only "admin" needed.
 // ─────────────────────────────────────────────────────────────────────────────
-function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading, createdBy, onCreated, editingAssignment, onUpdated, onCancelEdit }) {
+function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading, createdBy, tqToken, onCreated, editingAssignment, onUpdated, onCancelEdit }) {
   // De-duplicate classLevels defensively — some sheets end up with repeat
   // rows (e.g. pasted once per subject by mistake); the dropdown should
   // only ever show each class once regardless of sheet hygiene.
@@ -247,13 +247,19 @@ function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading
     return () => { cancelled = true; };
   }, [selClass]);
 
-  const allModules = classConfig?.learningModules || [];
-  const allSteps    = classConfig?.learningSteps   || [];
+  const allModulesBase = classConfig?.learningModules || [];
+  const allStepsBase    = classConfig?.learningSteps   || [];
 
   // Subjects available for the chosen class. The server has already scoped
   // this to selClass (via ?classLevel=), so no further class filtering is
   // strictly needed — but we keep a defensive check for any row tagged with
   // a different/blank Class (e.g. a genuinely shared "All classes" subject).
+  // Teacher Questions sets are offered as extra "chapters" (module id TQ:<set>) in the same Class > Subject > Chapter picker.
+  const [tqSets, setTqSets] = useState([]);
+  useEffect(() => { if (tqToken) tq({ action: 'allocations', studentIds: [], token: tqToken }).then(r => setTqSets(r.setInfo || [])); }, [tqToken]);
+  const tqCls = c => /^class/i.test(c) ? c.replace(/^class\s*/i, 'Class ') : `Class ${c}`;
+  const allModules = useMemo(() => [...allModulesBase, ...tqSets.map(x => { const [c, s, ch] = x.set.split(' · '); return { 'Module ID': `TQ:${x.set}`, Class: tqCls(c), Subject: s, Title: `${ch} (Teacher Questions)`, 'Display Order': 999 }; })], [allModulesBase, tqSets]);
+  const allSteps = useMemo(() => [...allStepsBase, ...tqSets.flatMap(x => Array.from({ length: x.count }, () => ({ 'Module ID': `TQ:${x.set}` })))], [allStepsBase, tqSets]);
   const subjectNames = useMemo(() => {
     const seen = new Set();
     allModules
@@ -734,7 +740,11 @@ function ParentPortalInner() {
     () => students.find(s => s.studentId === selectedStudentId) || null,
     [students, selectedStudentId]
   );
-  const rows      = useMemo(() => selectedStudent?.progress || [], [selectedStudent]);
+  // Reviewed Teacher Questions answers are merged in as extra progress rows, so Overview, Subject Insights,
+  // Daily Activity and Weekly Trends all count them exactly like Question Bank answers.
+  const [tqRows, setTqRows] = useState([]);
+  useEffect(() => { setTqRows([]); if (selectedStudentId && ptUser?.tqToken) tq({ action: 'tqstats', studentIds: [selectedStudentId], token: ptUser.tqToken }).then(r => setTqRows(r.progress || [])); }, [selectedStudentId, ptUser?.tqToken]);
+  const rows      = useMemo(() => [...(selectedStudent?.progress || []), ...tqRows], [selectedStudent, tqRows]);
   const summary   = useMemo(() => computeSummary(rows), [rows]);
   const daily     = useMemo(() => dailyActivity(rows, Number(period)), [rows, period]);
   const weekly    = useMemo(() => weeklyActivity(rows, 8), [rows]);
@@ -1211,7 +1221,6 @@ function ParentPortalInner() {
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
                     {tab==='completed' && <CompletedTopics students={students} token={ptUser?.tqToken} />}
                     {tab==='upload' && <UploadQuestions token={ptUser?.tqToken} />}
-                    {tab==='overview' && selectedStudentId && <TQStats mode="overview" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='overview' && (
                       <>
                         {rows.length === 0 ? (
@@ -1259,7 +1268,6 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── DAILY ACTIVITY TAB ──────────────────────────── */}
-                    {tab==='daily' && selectedStudentId && <TQStats mode="daily" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='daily' && (
                       <>
                         <div style={{display:'flex',justifyContent:'flex-end',marginBottom:'16px',gap:'8px',alignItems:'center'}}>
@@ -1315,7 +1323,6 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── WEEKLY TRENDS TAB ───────────────────────────── */}
-                    {tab==='weekly' && selectedStudentId && <TQStats mode="weekly" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='weekly' && (
                       <>
                         <div className="pt-card">
@@ -1350,7 +1357,6 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── SUBJECT INSIGHTS TAB ────────────────────────── */}
-                    {tab==='subjects' && selectedStudentId && <TQStats mode="subjects" studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='subjects' && (
                       <>
                         {subjects.length === 0 ? (
@@ -1443,7 +1449,6 @@ function ParentPortalInner() {
                     )}
 
                     {/* ── ASSIGNMENTS TAB ─────────────────────────────── */}
-                    {tab==='assignments' && selectedStudentId && <TQAllocate studentId={selectedStudentId} token={ptUser?.tqToken} />}
                     {tab==='assignments' && (() => {
                       const asgns = selectedStudent?.assignments || [];
                       const todayStr = new Date().toISOString().slice(0,10);
@@ -1477,6 +1482,7 @@ function ParentPortalInner() {
                             chapterConfig={chapterConfig}
                             chapterConfigLoading={chapterConfigLoading}
                             createdBy={ptUser?.fullName || ptUser?.role || 'Parent Portal'}
+tqToken={ptUser?.tqToken}
                             onCreated={(newRow) => {
                               setStudents(prev => prev.map(s =>
                                 s.studentId === selectedStudentId
