@@ -553,7 +553,7 @@ function ParentPortalInner() {
 
   // ── UI state ─────────────────────────────────────────────────────────────
   const [selectedStudentId, setSelectedStudentId] = useState(null);
-  const [tab, setTab]     = useState('overview'); // overview | daily | weekly | subjects
+  const [tab, setTab]     = useState('assignments'); // overview | daily | weekly | subjects
   const [period, setPeriod] = useState('30');     // days for daily chart
   const [mainView, setMainView] = useState('student'); // 'student' | 'quizzes'
 
@@ -1193,12 +1193,12 @@ function ParentPortalInner() {
                     {/* Tab navigation */}
                     <div className="pt-tabs">
                       {[
-                        { id:'overview',     icon:'fa-chart-pie',    label:'Overview'         },
-                        { id:'daily',        icon:'fa-calendar-day', label:'Daily Activity'   },
-                        { id:'weekly',       icon:'fa-calendar-week',label:'Weekly Trends'    },
-                        { id:'subjects',     icon:'fa-book-open',    label:'Subject Insights' },
                         { id:'assignments',  icon:'fa-list-check',   label:'Assignments'      },
                         { id:'completed',    icon:'fa-folder-open',   label:'Completed topics'  },
+                        { id:'overview',     icon:'fa-chart-pie',    label:'Overview'         },
+                        { id:'subjects',     icon:'fa-book-open',    label:'Subject Insights' },
+                        { id:'daily',        icon:'fa-calendar-day', label:'Daily Activity'   },
+                        { id:'weekly',       icon:'fa-calendar-week',label:'Weekly Trends'    },
                         { id:'upload',       icon:'fa-upload',        label:'Upload teacher questions' },
                       ].map(tb => (
                         <button key={tb.id} className={`pt-tab${tab===tb.id?' active':''}`} onClick={()=>setTab(tb.id)}>

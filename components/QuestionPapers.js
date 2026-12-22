@@ -45,7 +45,7 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
     if (!confirm(`⚠️ WARNING\n\nYou have answered ${count} of ${list.length} questions.\n${list.length - count} are NOT fully answered.\n\nDo you really want to submit?`)) return;
     if (guest) { setDone(true); setMsg('✓ Thank you. Nothing is saved for guests. Create a free account to have your teacher review your answers.'); return; }
     setReady(false); setMsg('Saving…');
-    const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), correct: q.correct || '', explanation: q.explanation || '' }));
+    const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), type: q.type, correct: q.correct || '', explanation: q.explanation || '' }));
     
     const d = await tq({ action: 'complete', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
     if (d.ok) { setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
@@ -93,6 +93,8 @@ const CSS = `.ct{color:#f1f5f9;font-size:15px;line-height:1.6;margin-bottom:18px
 .ct header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.ct small{display:block;color:#a5b4fc}
 .ct button{border:0;border-radius:9px;padding:9px 18px;font-weight:700;color:#fff;background:#6d28d9;cursor:pointer;margin-left:8px}.ct button.del{background:#b91c1c}
 .ct section{border-top:1px solid #2a3560;padding:12px 0}.ct dt{color:#94a3b8;font-size:12px;font-weight:700;text-transform:uppercase}.ct dd{margin:0 0 8px}
+.ct table.ct-t{width:100%;border-collapse:collapse;font-size:14px}.ct-t th{background:#1e2850;color:#c7d2fe;font-size:12px;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:10px;position:sticky;top:0}.ct-t td{border-top:1px solid #2a3560;padding:10px;vertical-align:top;min-width:90px}
+.ct button.mk{padding:5px 10px;margin:0 4px 0 0;font-size:12px;opacity:.45}.ct button.mk[aria-pressed=true]{opacity:1;outline:2px solid #fff}.ct button.mk.g{background:#15803d}.ct button.mk.r{background:#b91c1c}
 .ct textarea{width:100%;box-sizing:border-box;background:#0f1638;color:#fff;border:1px solid #475569;border-radius:8px;padding:10px;font:inherit}`;
 
 export function CompletedTopics({ studentId, students, token }) {
@@ -102,7 +104,7 @@ export function CompletedTopics({ studentId, students, token }) {
     .then(d => { if (d.error) setMsg(d.error); else { setItems(d.items); setMsg(''); } });
   useEffect(() => { load(); }, []);
   const name = id => students.find(x => String(x.studentId).toLowerCase() === id.toLowerCase())?.studentName || id;
-  const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : { ok: r.given.toLowerCase() === String(r.correct).toLowerCase(), struck: [], comment: '' })); };
+  const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : { ok: r.type === 'mcq' && r.given ? r.given.trim().toLowerCase() === String(r.correct).trim().toLowerCase() : null, comment: '' })); };
   const act = async body => { setMsg('Saving…'); const d = await tq({ ...body, token }); if (d.error) return setMsg(d.error); setOpen(''); await load(); };
   const up = (n, v) => setRev(rev.map((r, k) => k === n ? { ...r, ...v } : r));
   return <div className="ct"><style>{CSS}</style><h3><i className="fa-solid fa-folder-open" /> Completed topics</h3><p role="status">{msg}</p>
@@ -112,16 +114,14 @@ export function CompletedTopics({ studentId, students, token }) {
         <div>{(teacher || x.status) && <button onClick={() => view(x)}>{open === x.id ? 'Close' : teacher ? 'Review' : 'View review'}</button>}
           {teacher && x.status === 'reviewed' && <button className="rtq" onClick={() => act({ action: 'retakereq', id: x.id })}>Ask for retake</button>}
           {teacher && <button className="del" onClick={() => confirm('Remove this from your list? The student keeps their copy.') && act({ action: 'archive', id: x.id })}>Delete</button>}</div></header>
-      {open === x.id && <>{x.rows.map((r, n) => { const v = rev[n] || { struck: [] };
-        return <section key={n}><b>{n + 1}. {r.question}</b><dl>
-          <dt>Student’s answer{teacher && ' (click a word to strike it)'}</dt>
-          <dd style={{ whiteSpace: 'pre-wrap' }}>{(r.given || 'Not answered').split(/(\s+)/).map((w, k) => <span key={k} onClick={() => teacher && up(n, { struck: v.struck.includes(k) ? v.struck.filter(z => z !== k) : [...v.struck, k] })} style={v.struck.includes(k) ? { textDecoration: 'line-through', color: '#f87171' } : undefined}>{w}</span>)}</dd>
-          <dt>Correct answer</dt><dd style={{ color: '#4ade80' }}>{r.correct || '—'}</dd>
-          <dt>Explanation</dt><dd>{r.explanation || '—'}</dd></dl>
-          {teacher ? <><label><input type="checkbox" checked={!!v.ok} onChange={e => up(n, { ok: e.target.checked })} /> Mark as correct</label>
-            <textarea placeholder="Teacher’s comment or corrected answer" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /></>
-            : <p><b>{v.ok ? '✓ Correct' : '✗ Needs work'}</b> {v.comment}</p>}</section>; })}
-        {teacher && <button onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button>}</>}
+      {open === x.id && <><div style={{ overflowX: 'auto', marginTop: 12 }}><table className="ct-t"><thead><tr>{['#', 'Question', 'Student’s answer', 'Correct answer', 'Explanation', 'Mark', 'Teacher’s explanation'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{x.rows.map((r, n) => { const v = rev[n] || {};
+          return <tr key={n}><td>{n + 1}</td><td>{r.question}</td><td style={{ color: v.ok === true ? '#4ade80' : v.ok === false ? '#f87171' : '#e2e8f0' }}>{r.given || 'Not answered'}</td><td style={{ color: '#4ade80' }}>{r.correct || '—'}</td><td>{r.explanation || '—'}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{teacher ? <><button className="mk g" aria-pressed={v.ok === true} onClick={() => up(n, { ok: true })}>✓ Correct</button><button className="mk r" aria-pressed={v.ok === false} onClick={() => up(n, { ok: false })}>✗ Incorrect</button></>
+              : <b>{v.ok === true ? '✓ Correct' : v.ok === false ? '✗ Incorrect' : '—'}</b>}</td>
+            <td>{teacher ? <textarea rows={2} placeholder="Explain or correct…" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /> : v.comment || '—'}</td></tr>; })}</tbody></table></div>
+        {teacher && <p style={{ margin: '12px 0 0' }}><b>{rev.filter(r => r.ok === true).length} correct · {rev.filter(r => r.ok === false).length} incorrect · {rev.filter(r => r.ok == null).length} not marked</b>
+          <button onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button></p>}</>}
     </article>)}</div>;
 }
 
