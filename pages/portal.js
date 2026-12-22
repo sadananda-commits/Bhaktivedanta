@@ -49,6 +49,7 @@ import {
 } from '../lib/portalContentDA';
 
 // Loaded only when first shown
+const ReturnedPapers = dynamic(() => import('../components/QuestionPapers').then(m => m.ReturnedPapers), { ssr: false });
 const LeaderboardScreen = dynamic(() => import('../components/portal/LeaderboardScreen'), { ssr: false, loading: () => <div style={{ padding: 24 }}><i className="fa-solid fa-spinner fa-spin" /></div> });
 const QuestionScreen = dynamic(() => import('../components/portal/QuestionScreen'), { ssr: false, loading: () => <div style={{ padding: 24 }}><i className="fa-solid fa-spinner fa-spin" /></div> });
 const OnlineQuizScreen = dynamic(() => import('../components/portal/OnlineQuizScreen'), { ssr: false, loading: () => <div style={{ padding: 24 }}><i className="fa-solid fa-spinner fa-spin" /></div> });
@@ -2354,6 +2355,7 @@ useEffect(() => {
                 One row per chapter; "Start Quiz" opens the exact assigned
                 question range and marks the row Completed automatically on
                 finishing the last assigned question. */}
+            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <ReturnedPapers key={`r-${profile.id}`} studentId={profile.id} classLevel={profile.classLevel} onOpenModule={mid => { const m = ASSIGN_LMOD.find(x => x['Module ID'] === mid); if (m) { setTab('qpapers'); setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />}
             {tab==='myassignments' && !activeMyAssignmentId && profile.id && <TeacherPapers key={profile.id} studentId={profile.id} classLevel={profile.classLevel} />}
             {tab==='myassignments' && (
               activeMyAssignmentId ? (() => {
