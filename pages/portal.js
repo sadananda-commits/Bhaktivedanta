@@ -1797,6 +1797,10 @@ useEffect(() => {
   // (setting the ref AND triggering a re-render via its own setState calls),
   // this effect runs again normally on the next pass.
   const deepLinkAppliedRef = useRef(false);
+  // ?tab=myassignments (link from the Library start page) opens "Assignments for you" after login
+  useEffect(() => {
+    if (authed && new URLSearchParams(window.location.search).get('tab') === 'myassignments') setTab('myassignments');
+  }, [authed]);
   useEffect(() => {
     if (!authed || typeof window === 'undefined') return;
     if (!deepLinkAppliedRef.current) return;
@@ -2113,7 +2117,7 @@ useEffect(() => {
             </div>
             <p className="sb-sec">{S.SidebarSectionLabel}</p>
             <nav className="sb-nav">
-              <button className="nb" onClick={() => setTab('myassignments')}><i className="fa-solid fa-school" /> School</button>
+              <button className="nb" onClick={() => window.location.assign('https://digital-library-five-red.vercel.app/login')}><i className="fa-solid fa-book-open" /> Library</button>
               {NAV.map(navItem => (
                 <button
                   key={navItem.ID}
