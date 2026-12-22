@@ -196,6 +196,17 @@ function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading
   const [selClass,    setSelClass]    = useState(student?.classLevel || '');
   const [selSubject,  setSelSubject]  = useState('');
   const [selModuleId, setSelModuleId] = useState('');
+  const [deleted, setDeleted] = useState([]);
+  async function deleteTopic() {
+    const title = selModule?.Title || selModuleId;
+    if (!confirm(`Permanently delete "${title}" (${selClass}, ${selSubject}) and ALL its questions, for every student? This cannot be undone.`)) return;
+    setSubmitting(true); setMsg(null);
+    const d = await tq({ action: 'deletetopic', token: tqToken, className: selClass, subject: selSubject, moduleId: selModuleId });
+    setSubmitting(false);
+    if (!d.ok) return setMsg({ ok: false, text: d.error || 'Delete failed. Check that the new script is deployed.' });
+    setDeleted(x => [...x, `${selClass}|${selSubject}|${selModuleId}`]); setSelModuleId('');
+    setMsg({ ok: true, text: `Deleted "${title}" and ${d.count} questions.` });
+  }
   const [fromQ,        setFromQ]      = useState(1);
   const [toQ,           setToQ]       = useState(1);
   const [assignedDate, setAssignedDate] = useState(new Date().toISOString().slice(0,10));
@@ -472,7 +483,7 @@ function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading
               <label className="pt-field-l">Chapter</label>
               <select className="pt-input" value={selModuleId} onChange={e=>setSelModuleId(e.target.value)} disabled={!selSubject}>
                 <option value="">Select chapter…</option>
-                {chapters.map(m => {
+                {chapters.filter(m => !deleted.includes(`${selClass}|${selSubject}|${m['Module ID']}`)).map(m => {
                   const n = stepCountByModule[m['Module ID']] || 0;
                   return (
                     <option key={m['Module ID']} value={m['Module ID']} disabled={n===0}>
@@ -526,6 +537,11 @@ function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading
                 ? <><i className="fa-solid fa-circle-notch fa-spin" /> {isEditing ? 'Saving…' : 'Assigning…'}</>
                 : <><i className={`fa-solid ${isEditing ? 'fa-floppy-disk' : 'fa-paper-plane'}`} /> {isEditing ? 'Save Changes' : 'Assign Chapter'}</>}
             </button>
+            {tqToken && !isEditing && (
+              <button onClick={deleteTopic} disabled={!selModuleId || submitting} style={{padding:'10px 18px',borderRadius:'8px',border:0,background:'#b91c1c',color:'#fff',fontWeight:700,cursor:'pointer',opacity:selModuleId?1:.4}}>
+                <i className="fa-solid fa-trash" /> Delete topic
+              </button>
+            )}
             {isEditing && (
               <button onClick={handleCancelEdit} style={{padding:'10px 18px',borderRadius:'8px',border:'1px solid rgba(255,255,255,.15)',background:'transparent',color:'rgba(255,255,255,.7)',cursor:'pointer'}}>
                 Cancel

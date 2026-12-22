@@ -93,14 +93,15 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
 
 export function TeacherPapers({ studentId, classLevel }) {
   const [papers, setPapers] = useState(null), [open, setOpen] = useState(null), [msg, setMsg] = useState('Loading papers…');
-  const [assigned, setAssigned] = useState([]), [rt, setRt] = useState([]), [copied, setCopied] = useState('');
+  const [assigned, setAssigned] = useState([]), [rt, reload] = useReturned(studentId), [copied, setCopied] = useState('');
   const link = set => `${window.location.origin}/quiz?${new URLSearchParams({ mode: 'paper', tqset: set, classLevel: classLevel || '' })}`;
   const share = set => copyLink(link(set), () => { setCopied(set); setTimeout(() => setCopied(''), 1800); });
-  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers([...d.papers].sort((a, b) => (d.assigned || []).includes(b.set) - (d.assigned || []).includes(a.set))); setAssigned(d.assigned || []); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } });
-    tq({ action: 'completed', studentId }).then(d => setRt((d.items || []).filter(x => x.status === 'retake').map(x => x.moduleId))); }, []);
-  if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => setOpen(null)} onShare={() => share(open.set)} shared={copied === open.set} />;
+  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { if (d.error) setMsg(d.error); else { setPapers([...d.papers].sort((a, b) => (d.assigned || []).includes(b.set) - (d.assigned || []).includes(a.set))); setAssigned(d.assigned || []); setMsg(d.papers.length ? '' : 'No teacher papers yet.'); } }); }, []);
+  if (open) return <ExamPlayer paper={open} studentId={studentId} onExit={() => { setOpen(null); reload(); }} onShare={() => share(open.set)} shared={copied === open.set} />;
   return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-file-lines" /> Teacher papers</h3><p>{msg}</p>
-    {papers?.map(p => <button key={p.set} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6 }} onClick={() => setOpen(p)}>{assigned.includes(p.set) ? '★ Assigned: ' : ''}{p.set} · {p.questions.length} questions · {rt.includes(`TQ:${p.set}`) ? '↻ Retake requested' : 'Start'}</button>)}</div>;
+    {papers?.map(p => { const x = rt.find(r => r.moduleId === `TQ:${p.set}`); return <div key={p.set} style={{ marginBottom: 6 }}>
+      <button className="btn-outline" style={{ width: '100%', textAlign: 'left' }} onClick={() => setOpen(p)}>{assigned.includes(p.set) ? '★ Assigned: ' : ''}{p.set} · {p.questions.length} questions · {x ? '↻ Retake requested' : 'Start'}</button>
+      {x && <RetakeButtons item={x} onPick={() => setOpen(p)} />}</div>; })}</div>;
 }
 
 const CSS = `.ct{color:#f1f5f9;font-size:15px;line-height:1.6;margin-bottom:18px}.ct h3{font-size:20px;font-weight:800}
@@ -157,24 +158,25 @@ export function AssignedPaper({ row, studentId, classLevel, onExit }) {
     onSubmitted={() => fetch('/api/student/complete-assignment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignmentId: row.AssignmentID }) }).catch(() => {})} />;
 }
 
-export function ReturnedPapers({ studentId, classLevel, onOpenModule }) {
-  const [items, setItems] = useState([]), [paper, setPaper] = useState(null), [msg, setMsg] = useState('');
-  const load = () => tq({ action: 'completed', studentId }).then(d => setItems((d.items || []).filter(isReturned)));
-  useEffect(() => { load(); }, [studentId]);
-  async function open(x, m) {
-    picked[x.moduleId] = m;
-    if (!String(x.moduleId).startsWith('TQ:')) return onOpenModule(x.moduleId);
-    setMsg('Loading…');
-    const d = await tq({ action: 'papers', studentId, classLevel });
-    const p = (d.papers || []).find(y => `TQ:${y.set}` === x.moduleId);
-    setMsg(p ? '' : d.error || 'This paper is no longer available.'); if (p) setPaper(p);
-  }
-  if (paper) return <ExamPlayer paper={paper} studentId={studentId} onExit={() => { setPaper(null); load(); }} />;
+export function useReturned(studentId, refresh) {
+  const [items, setItems] = useState([]);
+  const load = () => { if (studentId) tq({ action: 'completed', studentId }).then(d => setItems((d.items || []).filter(isReturned))); };
+  useEffect(load, [studentId, refresh]);
+  return [items, load];
+}
+
+export function RetakeButtons({ item, onPick }) {
+  const go = m => { picked[item.moduleId] = m; onPick(item.moduleId); };
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+    <button className="btn-outline" style={{ borderColor: '#38bdf8' }} onClick={() => go('all')}>↻ Retake complete test</button>
+    {item.rows.some(r => !markOk(r)) && <button className="btn-outline" style={{ borderColor: '#38bdf8' }} onClick={() => go('wrong')}>↻ Retake incorrect only</button>}
+  </div>;
+}
+
+export function ReturnedPapers({ studentId, assignedIds, onOpenModule }) {
+  const [all] = useReturned(studentId);
+  const items = all.filter(x => !String(x.moduleId).startsWith('TQ:') && !assignedIds.includes(x.moduleId));
   if (!items.length) return null;
-  return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-rotate-right" /> Returned by your teacher</h3><p role="status">{msg}</p>
-    {items.map(x => <div key={x.id} className="card" style={{ padding: 14, marginBottom: 8, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-      <b style={{ flex: 1 }}>{x.topic}</b>
-      <button className="btn-outline" onClick={() => open(x, 'all')}>Retake complete test</button>
-      {x.rows.some(r => !markOk(r)) && <button className="btn-outline" onClick={() => open(x, 'wrong')}>Retake incorrect only</button>}
-    </div>)}</div>;
+  return <div style={{ marginBottom: 18 }}><h3><i className="fa-solid fa-rotate-right" /> Returned by your teacher</h3>
+    {items.map(x => <div key={x.id} className="card" style={{ padding: 14, marginBottom: 8 }}><b>{x.topic}</b><RetakeButtons item={x} onPick={onOpenModule} /></div>)}</div>;
 }

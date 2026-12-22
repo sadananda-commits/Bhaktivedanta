@@ -61,6 +61,8 @@ const ProfileScreen = dynamic(() => import('../components/portal/ProfileScreen')
 const CompletedTopics = dynamic(() => import('../components/QuestionPapers').then(m => m.CompletedTopics), { ssr: false });
 const TeacherPapers = dynamic(() => import('../components/QuestionPapers').then(m => m.TeacherPapers), { ssr: false });
 const RetakePanel = dynamic(() => import('../components/QuestionPapers').then(m => m.RetakePanel), { ssr: false });
+import { useReturned } from '../components/QuestionPapers';
+const RetakeButtons = dynamic(() => import('../components/QuestionPapers').then(m => m.RetakeButtons), { ssr: false });
 const AssignedPaper = dynamic(() => import('../components/QuestionPapers').then(m => m.AssignedPaper), { ssr: false });
 const CallManager = dynamic(() => import('../components/CallManager'), { ssr: false });
 const OnlineStudents = dynamic(() => import('../components/OnlineStudents').then(m => m.OnlineStudents), { ssr: false });
@@ -1734,6 +1736,7 @@ useEffect(() => {
   const bank = x => x === 'assignments' || x === 'qpapers';
   if (!bank(tab) || (bank(prev) && prev !== tab)) { setActiveModuleId(null); setActiveAssignmentSubject(null); }
 }, [tab]);
+  const [returnedWork] = useReturned(profile.id, `${tab}|${activeMyAssignmentId}`);
   useEffect(() => { if (tab !== 'myassignments') { setActiveMyAssignmentId(null); } }, [tab]);
 
   // ── Shareable quiz links ─────────────────────────────────────────────────
@@ -2355,7 +2358,7 @@ useEffect(() => {
                 One row per chapter; "Start Quiz" opens the exact assigned
                 question range and marks the row Completed automatically on
                 finishing the last assigned question. */}
-            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <ReturnedPapers key={`r-${profile.id}`} studentId={profile.id} classLevel={profile.classLevel} onOpenModule={mid => { const m = ASSIGN_LMOD.find(x => x['Module ID'] === mid); if (m) { setTab('qpapers'); setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />}
+            {tab==='myassignments' && !activeMyAssignmentId && profile.id && <ReturnedPapers key={`r-${profile.id}`} studentId={profile.id} assignedIds={myAssignments.map(a => a.ModuleID)} onOpenModule={mid => { const m = ASSIGN_LMOD.find(x => x['Module ID'] === mid); if (m) { setTab('qpapers'); setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />}
             {tab==='myassignments' && !activeMyAssignmentId && profile.id && <TeacherPapers key={profile.id} studentId={profile.id} classLevel={profile.classLevel} />}
             {tab==='myassignments' && (
               activeMyAssignmentId ? (() => {
@@ -2496,7 +2499,11 @@ useEffect(() => {
                                     </div>
                                     <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'8px'}}>
                                       <span className={`asgn-badge ${isDone?'graded':'pending'}`}>{isDone?'✓ Completed':a.Status||'Task assigned'}</span>
-                                      {!isDone && (
+                                      {returnedWork.filter(x => x.moduleId === a.ModuleID).map(x => <RetakeButtons key={x.id} item={x} onPick={mid => {
+                                        if (String(mid).startsWith('TQ:')) return setActiveMyAssignmentId(a.AssignmentID);
+                                        const m = ASSIGN_LMOD.find(y => y['Module ID'] === mid);
+                                        if (m) { setTab('qpapers'); setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />)}
+                                      {!isDone && !returnedWork.some(x => x.moduleId === a.ModuleID) && (
                                         <button className="btn-t btn-t-sm" onClick={()=>setActiveMyAssignmentId(a.AssignmentID)}>
                                           <i className="fa-solid fa-play" /> Start Quiz
                                         </button>
