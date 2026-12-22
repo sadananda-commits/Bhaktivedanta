@@ -1,3 +1,4 @@
+import { copyLink } from '../lib/copyLink';
 import { useState, useEffect } from 'react';
 
 export async function tq(body) {
@@ -23,10 +24,7 @@ function fromStep(s, n) {
   return { ...base, type: 'mcq', many: right.length > 1, options: o.map(l => s[`Option ${l}`]), correct: o.filter(l => right.includes(l)).map(l => s[`Option ${l}`]).join(' | ') };
 }
 
-export function copyLink(url, flash) {
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(flash).catch(() => window.prompt('Copy this link:', url));
-  else window.prompt('Copy this link:', url);
-}
+
 
 export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared, onSubmitted }) {
   const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.options.length);
