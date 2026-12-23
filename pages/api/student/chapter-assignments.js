@@ -1,3 +1,4 @@
+import { withSheetDates } from '../../../lib/sheetDate';
 // pages/api/student/chapter-assignments.js
 //
 // Returns the chapter-specific assignments a parent/teacher has assigned to
@@ -37,7 +38,7 @@ export default async function handler(req, res) {
     const data = await r.json();
     if (data.error) throw new Error(data.error);
 
-    const result = { assignments: data.assignments || [] };
+    const result = { assignments: withSheetDates(data.assignments || []) };
     cache[cacheKey] = { data: result, at: Date.now() };
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Cache', 'MISS');

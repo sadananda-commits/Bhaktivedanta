@@ -209,7 +209,7 @@ function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading
   }
   const [fromQ,        setFromQ]      = useState(1);
   const [toQ,           setToQ]       = useState(1);
-  const [assignedDate, setAssignedDate] = useState(new Date().toISOString().slice(0,10));
+  const [assignedDate, setAssignedDate] = useState(new Date().toLocaleDateString('sv-SE'));
   const [comments,     setComments]   = useState('');
   const [submitting,   setSubmitting] = useState(false);
   const [msg,          setMsg]        = useState(null); // { ok:bool, text }
@@ -318,7 +318,7 @@ function ChapterAssignmentBuilder({ student, chapterConfig, chapterConfigLoading
     lastHydratedIdRef.current = editingAssignment.AssignmentID;
     hydratingEditRef.current = true;
     setSelClass(editingAssignment.ClassLevel || student?.classLevel || '');
-    setAssignedDate(String(editingAssignment.AssignedDate || '').slice(0, 10) || new Date().toISOString().slice(0, 10));
+    setAssignedDate(String(editingAssignment.AssignedDate || '').slice(0, 10) || new Date().toLocaleDateString('sv-SE'));
     setComments(editingAssignment.Comments || '');
   }, [editingAssignment]);
 
