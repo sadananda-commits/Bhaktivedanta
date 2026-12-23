@@ -163,18 +163,28 @@ export function AssignedPaper({ row, studentId, classLevel, onExit, onSubmitted,
         if (!paper) throw new Error(d.error || 'This teacher paper could not be found for your class. Ask your teacher to check the class on it.');
         return { paper };
       }
-      const qs = new URLSearchParams({ classLevel: row.ClassLevel || classLevel || '', subject: row.Subject || '', moduleId: row.ModuleID });
-      const r = await fetch(`/api/portal-config?${qs}`, { cache: 'no-store' });
-      if (!r.ok) throw new Error('Could not load the questions. Please try again.');
-      const d = await r.json();
+      // Ask exactly as Question Papers does first (the student's own class), then fall back to
+      // the class saved on the assignment, then search every subject of those classes.
       const same = x => String(x['Module ID']).trim().toLowerCase() === String(row.ModuleID).trim().toLowerCase();
-      const all = (d.learningSteps || [])
-        .filter(x => same(x) && !['false', 'no', '0'].includes(String(x.Active).trim().toLowerCase()))
-        .sort((a, b) => (Number(a['Step Number']) || 0) - (Number(b['Step Number']) || 0));
-      const steps = all.slice((Number(row.FromQuestion) || 1) - 1, Number(row.ToQuestion) || all.length);
-      if (!steps.length) throw new Error('No questions were found for this assignment. Ask your teacher to check the class, chapter and question range.');
+      const classes = [...new Set([classLevel, row.ClassLevel].filter(Boolean))];
+      let d, all = [];
+      for (const subject of [row.Subject || '', '']) {
+        for (const cl of classes) {
+          const r = await fetch(`/api/portal-config?${new URLSearchParams({ classLevel: cl, subject, moduleId: row.ModuleID })}`, { cache: 'no-store' });
+          if (!r.ok) throw new Error('Could not load the questions. Please try again.');
+          d = await r.json();
+          all = (d.learningSteps || []).filter(same);
+          if (all.length) break;
+        }
+        if (all.length) break;
+      }
+      if (!all.length) throw new Error(`No questions were found for chapter ${row.ModuleID} (subject: ${row.Subject || 'not set'}, class: ${classes.join(' / ') || 'not set'}).`);
+      all.sort((a, b) => (Number(a['Step Number']) || 0) - (Number(b['Step Number']) || 0));
+      let steps = all.slice((Number(row.FromQuestion) || 1) - 1, Number(row.ToQuestion) || all.length);
+      // A saved range that holds nothing answerable must not block the student: open the whole chapter.
+      if (!steps.map(fromStep).some(q => q.type === 'fill' || q.type === 'descriptive' || q.options.length)) steps = all;
       const module = (d.learningModules || []).find(same)
-        || { 'Module ID': row.ModuleID, Title: row.ChapterTitle || row.ModuleID, Subject: row.Subject };
+        || { Title: row.ChapterTitle || row.ModuleID, Subject: row.Subject };
       return { module: { ...module, 'Module ID': row.ModuleID }, steps };
     }
     load().then(w => { if (!off) setWork(w); }).catch(e => { if (!off) setMsg(e.message); });
