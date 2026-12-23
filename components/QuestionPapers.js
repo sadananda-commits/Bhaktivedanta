@@ -11,6 +11,7 @@ const pairText = (left, right) => left.map((l, i) => `${l} → ${right[i] || '�
 
 function fromStep(s, n) {
   const base = { qid: String(n), text: s.Question, explanation: s.Explanation || '' };
+  if (String(s['Question Type']).trim().toLowerCase() === 'descriptive') return { ...base, type: 'descriptive', options: [], correct: '' };
   if (String(s['Question Type']).toLowerCase().replace(/[\s_-]/g, '').startsWith('fillin')) {
     const o = L.filter(l => s[`Option ${l}`]).map(l => s[`Option ${l}`]), raw = String(s['Correct Option'] || '').trim();
     const pick = o[L.indexOf(raw.toUpperCase())];
@@ -32,21 +33,21 @@ const isReturned = x => x.status === 'retake' || (x.status === 'reviewed' && !is
 const picked = {}; // retake choice made on the Assignments page
 
 export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared, onSubmitted }) {
-  const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.options.length);
+  const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.type === 'descriptive' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
   const [only, setOnly] = useState(null), [choice, setChoice] = useState(null), mode = useRef(null);
   const load = () => { setDone(false); setOnly(null); setChoice(null); setI(0); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
     if (d.error) return setMsg(d.error);
     const old = d.items.find(x => x.moduleId === id), a = {};
-    if (old && isDone(old)) { setReady(false); return setMsg('✓ All answers are correct. See Completed Topics.'); }
+    if (old && isDone(old) && list.every(q => old.rows.some(r => r.question === q.text))) { setReady(false); return setMsg('✓ All answers are correct. See Completed Topics.'); }
     const back = old && isReturned(old);
     mode.current = back ? mode.current || picked[id] || null : null; delete picked[id];
     if (back && !mode.current) { setReady(false); setChoice(old); return setMsg('Your teacher has returned this test.'); }
     if (mode.current === 'all') { setAns({}); setReady(true); return setMsg('Full retake: answer every question again.'); }
     if (mode.current === 'wrong') {
-      const wrong = list.map((q, n) => n).filter(n => !old.rows.some(r => r.question === list[n].text && markOk(r)));
-      setOnly(wrong); }
+      const wrong = list.map((q, n) => n).filter(n => old.rows.some(r => r.question === list[n].text && !markOk(r)));
+      setOnly(wrong.length ? wrong : null); }
     old?.rows.forEach(r => { const n = list.findIndex(q => q.text === r.question); if (n >= 0 && r.raw) a[n] = JSON.parse(r.raw); });
     setAns(a); setReady(true); setMsg(old ? 'Your last answers are filled in. Change any and submit again.' : ''); }); };
   useEffect(load, [id, studentId]);
@@ -149,13 +150,39 @@ export function RetakePanel({ studentId, onOpen }) {
     {list.map(x => <button key={x.id} className="btn-outline" style={{ width: '100%', textAlign: 'left', marginBottom: 6, borderColor: '#38bdf8' }} onClick={() => onOpen(x.moduleId)}>{x.subject} · {x.topic} · Start retake</button>)}</div>;
 }
 
-export function AssignedPaper({ row, studentId, classLevel, onExit }) {
-  const [paper, setPaper] = useState(null), [msg, setMsg] = useState('Loading…');
-  useEffect(() => { tq({ action: 'papers', studentId, classLevel }).then(d => { const p = (d.papers || []).find(x => `TQ:${x.set}` === row.ModuleID);
-    if (p) setPaper(p); else setMsg('This teacher paper could not be found for your class. Ask your teacher to check the class on it.'); }); }, [row.ModuleID]);
-  if (!paper) return <div className="card"><button className="lp-back" onClick={onExit}>← Back</button><p>{msg}</p></div>;
-  return <ExamPlayer paper={paper} studentId={studentId} onExit={onExit}
-    onSubmitted={() => fetch('/api/student/complete-assignment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignmentId: row.AssignmentID }) }).catch(() => {})} />;
+export function AssignedPaper({ row, studentId, classLevel, onExit, onSubmitted, onShare, shared }) {
+  const [work, setWork] = useState(null), [msg, setMsg] = useState('Loading questions…'), [attempt, setAttempt] = useState(0);
+  const isPaper = String(row.ModuleID).startsWith('TQ:');
+  useEffect(() => {
+    let off = false;
+    setWork(null); setMsg('Loading questions…');
+    async function load() {
+      if (isPaper) {
+        const d = await tq({ action: 'papers', studentId, classLevel });
+        const paper = (d.papers || []).find(x => `TQ:${x.set}` === row.ModuleID);
+        if (!paper) throw new Error(d.error || 'This teacher paper could not be found for your class. Ask your teacher to check the class on it.');
+        return { paper };
+      }
+      const qs = new URLSearchParams({ classLevel: row.ClassLevel || classLevel || '', subject: row.Subject || '', moduleId: row.ModuleID });
+      const r = await fetch(`/api/portal-config?${qs}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error('Could not load the questions. Please try again.');
+      const d = await r.json();
+      const same = x => String(x['Module ID']).trim().toLowerCase() === String(row.ModuleID).trim().toLowerCase();
+      const all = (d.learningSteps || [])
+        .filter(x => same(x) && !['false', 'no', '0'].includes(String(x.Active).trim().toLowerCase()))
+        .sort((a, b) => (Number(a['Step Number']) || 0) - (Number(b['Step Number']) || 0));
+      const steps = all.slice((Number(row.FromQuestion) || 1) - 1, Number(row.ToQuestion) || all.length);
+      if (!steps.length) throw new Error('No questions were found for this assignment. Ask your teacher to check the class, chapter and question range.');
+      const module = (d.learningModules || []).find(same)
+        || { 'Module ID': row.ModuleID, Title: row.ChapterTitle || row.ModuleID, Subject: row.Subject };
+      return { module: { ...module, 'Module ID': row.ModuleID }, steps };
+    }
+    load().then(w => { if (!off) setWork(w); }).catch(e => { if (!off) setMsg(e.message); });
+    return () => { off = true; };
+  }, [row.AssignmentID, attempt]);
+  if (!work) return <div className="content"><div className="card" style={{ textAlign: 'center' }}><p role="status">{msg}</p>
+    <button className="lp-back" onClick={onExit}>← Back</button>{' '}<button className="lp-back" onClick={() => setAttempt(attempt + 1)}>Try again</button></div></div>;
+  return <ExamPlayer {...work} studentId={studentId} onExit={onExit} onSubmitted={onSubmitted} onShare={onShare} shared={shared} />;
 }
 
 export function useReturned(studentId, refresh) {

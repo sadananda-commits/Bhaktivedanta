@@ -30,7 +30,7 @@ const DISTINCT_CHART_COLORS = [
   '#14b8a6', // teal
 ];
 import { PresenceProvider } from '../lib/PresenceContext';
-import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer, LearningModulePlayer } from '../components/QuizPlayer';
+import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
 
 import GroupChat from '../components/GroupChat';
@@ -1094,16 +1094,6 @@ function PortalInner({ initialProfile }) {
     if (!activeModuleId) return;
     loadChapterSteps(moduleClassOverrides[activeModuleId] || profile.classLevel, activeAssignmentSubject, activeModuleId);
   }, [activeModuleId, activeAssignmentSubject, profile.classLevel, moduleClassOverrides, loadChapterSteps]);
-
-  // ── Same, for the "Assignments for you" flow (parent/teacher-assigned
-  // chapters) — uses the ClassLevel/Subject already present on the
-  // assignment row rather than the student's current profile, since a
-  // teacher can assign a chapter from any class.
-  useEffect(() => {
-    if (!activeMyAssignmentId) return;
-    const row = myAssignments.find(a => a.AssignmentID === activeMyAssignmentId);
-    if (row) loadChapterSteps(row.ClassLevel || profile.classLevel, row.Subject, row.ModuleID);
-  }, [activeMyAssignmentId, myAssignments, profile.classLevel, loadChapterSteps]);
 
   // ── Helpers ───────────────────────────────────────────────────────────────────
   const S          = cfg.settings;
@@ -2367,102 +2357,9 @@ useEffect(() => {
               activeMyAssignmentId ? (() => {
                 const row = myAssignments.find(a => a.AssignmentID === activeMyAssignmentId);
                 if (!row) { setActiveMyAssignmentId(null); return null; }
-                if (String(row.ModuleID).startsWith('TQ:')) return <AssignedPaper row={row} studentId={profile.id} classLevel={profile.classLevel} onExit={() => setActiveMyAssignmentId(null)} />;
-                  const module = LMOD.find(m => m['Module ID'] === row.ModuleID);
-                // Cheap count check — cfg.learningSteps is summary-mode (Module
-                // ID + Class only), so .length is accurate without needing the
-                // full-content fetch just to check whether any questions exist.
-                const stepCount = stepsFor(row.ModuleID).length;
-
-                // Self-diagnosing guard: rather than diving into the quiz player
-                // and hitting its generic "no steps yet" message, explain exactly
-                // what's missing so the student/teacher knows what to fix.
-                if (!module || stepCount === 0) {
-                  return (
-                    <>
-                      <div className="asgn-breadcrumb">
-                        <span className="asgn-crumb" onClick={()=>setActiveMyAssignmentId(null)}>Assignments for you</span>
-                        <i className="fa-solid fa-chevron-right asgn-crumb-sep" />
-                        <span className="asgn-crumb-current">{row.ChapterTitle || row.ModuleID}</span>
-                      </div>
-                      <div className="content">
-                        <div className="card" style={{textAlign:'center',borderColor:'rgba(239,68,68,.25)'}}>
-                          <i className="fa-solid fa-triangle-exclamation" style={{fontSize:'24px',color:'#f87171',marginBottom:'10px',display:'block'}} />
-                          {!module ? (
-                            <>This chapter ("{row.ChapterTitle || row.ModuleID}") couldn't be found for your class. Ask your teacher to double-check it was assigned to the right class.</>
-                          ) : (
-                            <>"{module.Title}" doesn't have any questions added yet on your class's sheet, so it can't be opened right now. Let your teacher know — once questions are added to its Learning Steps tab, this will open normally.</>
-                          )}
-                          <div style={{marginTop:'16px'}}>
-                            <button className="lp-back" onClick={()=>setActiveMyAssignmentId(null)}><i className="fa-solid fa-arrow-left" /> Back to Assignments for you</button>
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  );
-                }
-
-                const steps = chapterStepsCache[row.ModuleID];
-                if (!steps && chapterStepsLoading === row.ModuleID) {
-                  return (
-                    <>
-                      <div className="asgn-breadcrumb">
-                        <span className="asgn-crumb" onClick={()=>setActiveMyAssignmentId(null)}>Assignments for you</span>
-                        <i className="fa-solid fa-chevron-right asgn-crumb-sep" />
-                        <span className="asgn-crumb-current">{row.ChapterTitle || row.ModuleID}</span>
-                      </div>
-                      <div className="content"><div className="card" style={{textAlign:'center'}}>Loading questions…</div></div>
-                    </>
-                  );
-                }
-                if (!steps && chapterStepsError === row.ModuleID) {
-                  return (
-                    <>
-                      <div className="asgn-breadcrumb">
-                        <span className="asgn-crumb" onClick={()=>setActiveMyAssignmentId(null)}>Assignments for you</span>
-                        <i className="fa-solid fa-chevron-right asgn-crumb-sep" />
-                        <span className="asgn-crumb-current">{row.ChapterTitle || row.ModuleID}</span>
-                      </div>
-                      <div className="content">
-                        <div className="card" style={{textAlign:'center',borderColor:'rgba(239,68,68,.25)'}}>
-                          <i className="fa-solid fa-triangle-exclamation" style={{fontSize:'24px',color:'#f87171',marginBottom:'10px',display:'block'}} />
-                          Couldn't load this chapter's questions. <button className="lp-back" onClick={()=>loadChapterSteps(row.ClassLevel || profile.classLevel, row.Subject, row.ModuleID)}>Try again</button>
-                        </div>
-                      </div>
-                    </>
-                  );
-                }
-                if (!steps) return null; // effect hasn't kicked off the fetch yet
-
-                return (
-                  <>
-                    <div className="asgn-breadcrumb">
-                      <span className="asgn-crumb" onClick={()=>setActiveMyAssignmentId(null)}>Assignments for you</span>
-                      <i className="fa-solid fa-chevron-right asgn-crumb-sep" />
-                      <span className="asgn-crumb-current">{row.ChapterTitle || module?.Title}</span>
-                      <button className={`asgn-share-btn${shareCopied?' copied':''}`} onClick={copyShareLink} title="Copy a link straight to this quiz">
-                        <i className={`fa-solid ${shareCopied ? 'fa-check' : 'fa-share-nodes'}`} /> {shareCopied ? 'Copied!' : 'Share'}
-                      </button>
-                    </div>
-                    <LearningModulePlayer
-                      key={activeMyAssignmentId}
-                      module={module}
-                      steps={steps}
-                      rangeFrom={Number(row.FromQuestion) || 1}
-                      rangeTo={Number(row.ToQuestion) || steps.length}
-                      progress={learnProgress[row.ModuleID]}
-                      onSave={patch=>saveLearnProgress(row.ModuleID, patch)}
-                      onAnswer={recordAnswer}
-                      onExit={()=>setActiveMyAssignmentId(null)}
-                      onRangeComplete={()=>completeMyAssignment(row.AssignmentID)}
-                      backLabel="Back to Assignments for you"
-                      soundConfig={cfg.config || {}}
-                      timerConfig={cfg.config || {}}
-                      profile={profile}
-                      t={t}
-                    />
-                  </>
-                );
+                return <AssignedPaper key={row.AssignmentID} row={row} studentId={profile.id} classLevel={profile.classLevel}
+                  onExit={() => setActiveMyAssignmentId(null)} onSubmitted={() => completeMyAssignment(row.AssignmentID)}
+                  onShare={copyShareLink} shared={shareCopied} />;
               })() : (
                 <>
                   <div className="main-top"><div><div className="pg-h">Assignments for you</div><div className="pg-s">Chapters your teacher or parent has assigned, with the exact questions to answer</div></div></div>
@@ -2502,10 +2399,7 @@ useEffect(() => {
                                     </div>
                                     <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'8px'}}>
                                       <span className={`asgn-badge ${isDone?'graded':'pending'}`}>{isDone?'✓ Completed':a.Status||'Task assigned'}</span>
-                                      {returnedWork.filter(x => x.moduleId === a.ModuleID).map(x => <RetakeButtons key={x.id} item={x} onPick={mid => {
-                                        if (String(mid).startsWith('TQ:')) return setActiveMyAssignmentId(a.AssignmentID);
-                                        const m = ASSIGN_LMOD.find(y => y['Module ID'] === mid);
-                                        if (m) { setTab('qpapers'); setActiveAssignmentSubject(m.Subject); setActiveModuleId(mid); } }} />)}
+                                      {returnedWork.filter(x => x.moduleId === a.ModuleID).map(x => <RetakeButtons key={x.id} item={x} onPick={() => setActiveMyAssignmentId(a.AssignmentID)} />)}
                                       {!isDone && !returnedWork.some(x => x.moduleId === a.ModuleID) && (
                                         <button className="btn-t btn-t-sm" onClick={()=>setActiveMyAssignmentId(a.AssignmentID)}>
                                           <i className="fa-solid fa-play" /> Start Quiz
