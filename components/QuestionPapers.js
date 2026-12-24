@@ -43,25 +43,27 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
   const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.type === 'descriptive' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
-  const [only, setOnly] = useState(null), [choice, setChoice] = useState(null), mode = useRef(null), base = useRef(''), [saved, setSaved] = useState(false);
+  const [only, setOnly] = useState(null), [choice, setChoice] = useState(null), mode = useRef(null), base = useRef(''), [saved, setSaved] = useState(''), draft = useRef(null), saving = useRef(Promise.resolve());
   const key = `vedanta_draft:${studentId}:${id}`;
   // Fill the form with the answers given so far, and return to the question the student was on.
   const restore = (a, indices) => {
-    const d = readDraft(key);
+    const d = draft.current;
     if (d && d.base === base.current && d.mode === mode.current) {
       list.forEach((q, n) => { if (q.text in d.ans) a[n] = d.ans[q.text]; });
       const at = indices.findIndex(n => list[n].text === d.at); if (at > 0) setI(at);
     }
     setAns(a);
   };
-  const load = () => { setDone(false); setOnly(null); setChoice(null); setI(0); setSaved(false); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
+  const load = () => { setDone(false); setOnly(null); setChoice(null); setI(0); setSaved(''); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); Promise.all([tq({ action: 'completed', studentId }), saving.current.then(() => tq({ action: 'draftGet', studentId, moduleId: id }))]).then(([d, stored]) => {
     if (d.error) return setMsg(d.error);
     const old = d.items.find(x => x.moduleId === id), a = {};
     if (old && isDone(old) && list.every(q => old.rows.some(r => r.question === q.text))) { setReady(false); return setMsg('✓ All answers are correct. See Completed Topics.'); }
     const back = old && isReturned(old);
-    base.current = old ? `${old.status}|${old.date}` : '';
-    const draft = readDraft(key);
-    if (back && draft?.base === base.current) mode.current = mode.current || draft.mode;
+    base.current = old ? `${old.id}|${old.status}` : '';
+    // Use whichever is newer: the copy in the sheet or the copy in this browser.
+    let remote = null; try { remote = JSON.parse(stored.draft); } catch {}
+    draft.current = [remote, readDraft(key)].filter(x => x?.base === base.current).sort((x, y) => y.t - x.t)[0] || null;
+    if (back && draft.current) mode.current = mode.current || draft.current.mode;
     mode.current = back ? mode.current || picked[id] || null : null; delete picked[id];
     if (back && !mode.current) { setReady(false); setChoice(old); return setMsg('Your teacher has returned this test.'); }
     if (mode.current === 'all') { restore({}, list.map((_, n) => n)); setReady(true); return setMsg('Full retake: answer every question again.'); }
@@ -81,20 +83,29 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
     if (!confirm(`⚠️ WARNING\n\nYou have answered ${count} of ${shown.length} questions.\n${shown.length - count} are NOT fully answered.\n\nDo you really want to submit?`)) return;
     if (guest) { setDone(true); setMsg('✓ Thank you. Nothing is saved for guests. Create a free account to have your teacher review your answers.'); return; }
     setReady(false); setMsg('Saving…');
+    await saving.current; // a late draft save must not arrive after the submission
     const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), type: q.type, correct: q.correct || '', explanation: q.explanation || '' }));
     
     const d = await tq({ action: 'complete', keepCorrect: mode.current !== 'all', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
-    if (d.ok) { dropDraft(key); setSaved(false); mode.current = null; onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
+    if (d.ok) { dropDraft(key); draft.current = null; setSaved(''); mode.current = null; onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
   }
   const at = shown[i], q = list[at], v = ans[at];
-  const keep = (answers, position) => {
+  // Typing is kept in this browser; moving to another question also saves to the sheet.
+  const keep = (answers, position, toSheet) => {
     if (guest) return;
-    const d = readDraft(key), same = d && d.base === base.current && d.mode === mode.current;
+    const d = draft.current, same = d && d.base === base.current && d.mode === mode.current;
     const texts = Object.fromEntries(Object.entries(answers).map(([n, x]) => [list[n].text, x]));
-    setSaved(writeDraft(key, { base: base.current, mode: mode.current, at: list[shown[position]]?.text, ans: { ...(same ? d.ans : {}), ...texts } }));
+    const next = draft.current = { base: base.current, mode: mode.current, at: list[shown[position]]?.text, ans: { ...(same ? d.ans : {}), ...texts }, t: Date.now() };
+    const local = writeDraft(key, next);
+    if (!toSheet) return setSaved(local ? 'local' : '');
+    setSaved('saving');
+    saving.current = saving.current.then(() => tq({ action: 'draftSave', studentId, moduleId: id, draft: JSON.stringify(next) }))
+      .then(r => { if (draft.current === next) setSaved(r.ok ? 'sheet' : local ? 'failed' : 'lost'); });
   };
-  const set = x => { const next = { ...ans, [at]: x }; setAns(next); keep(next, i); };
-  const go = n => { setI(n); keep(ans, n); };
+  const set = x => { const answers = { ...ans, [at]: x }; setAns(answers); keep(answers, i); };
+  const go = n => { setI(n); keep(ans, n, true); };
+  const leave = () => { if (ready && !done && draft.current) keep(ans, i, true); onExit(); };
+  const NOTE = { local: 'Kept on this device. Press Next to save.', saving: 'Saving…', sheet: '✓ Saved', failed: '⚠ Saved on this device only. Press Next or Save to try again.', lost: '⚠ Not saved. Check your connection and try again.' };
   const nav = { fontWeight: 800, fontSize: 17, padding: '14px 28px', borderRadius: 12, border: '2px solid #8b5cf6', background: '#2a2160', color: '#fff', cursor: 'pointer' };
   const box = { width: '100%', boxSizing: 'border-box', padding: 14, borderRadius: 10, border: '1px solid #2a3560', background: '#1e2850', color: '#e2e8f0', font: 'inherit' };
   function input() {
@@ -104,7 +115,7 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
     return <textarea style={box} rows={q.type === 'fill' ? 1 : 8} placeholder="Type your answer here" value={v || ''} onChange={e => set(e.target.value)} />;
   }
   return <div className="lp-fullscreen">
-    <div className="lp-fs-header"><button className="lp-fs-back" onClick={onExit} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{(ready && !done && q?.section) || title}</div>{onShare && <button className="asgn-share-btn" onClick={onShare} style={{ marginLeft: 'auto' }}><i className={`fa-solid ${shared ? 'fa-check' : 'fa-share-nodes'}`} /> {shared ? 'Copied!' : 'Share'}</button>}</div>
+    <div className="lp-fs-header"><button className="lp-fs-back" onClick={leave} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{(ready && !done && q?.section) || title}</div>{onShare && <button className="asgn-share-btn" onClick={onShare} style={{ marginLeft: 'auto' }}><i className={`fa-solid ${shared ? 'fa-check' : 'fa-share-nodes'}`} /> {shared ? 'Copied!' : 'Share'}</button>}</div>
     <div className="lp-bar-outer lp-fs-bar"><div className="lp-bar-fill" style={{ width: `${list.length ? (i + 1) / shown.length * 100 : 0}%` }} /></div>
     <div className="lp-fs-body"><div className="lp-fs-inner" style={{ paddingBottom: 100 }}>
       <p role="status">{msg}</p>
@@ -118,10 +129,10 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
         {q.definition && <div className="lp-fs-teach"><i className="fa-solid fa-lightbulb lp-fs-teach-icon" /><p>{q.definition}</p></div>}
         <div className="lp-fs-question">{q.text}</div>{input()}
         {q.moreUrl && <p><a className="lp-learnmore" href={q.moreUrl} target="_blank" rel="noopener noreferrer"><i className="fa-solid fa-book-open" /> {q.moreLabel || 'Learn more'}</a></p>}
-        {saved && <p style={{ textAlign: 'center', color: '#4ade80', fontSize: 13 }}>✓ Answers saved on this device</p>}
+        {saved && <p role="status" style={{ textAlign: 'center', color: saved === 'sheet' ? '#4ade80' : '#fbbf24', fontSize: 13 }}>{NOTE[saved]}</p>}
         <div className="qp-nav" style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 24 }}>
           <button style={{ ...nav, opacity: i ? 1 : .4 }} disabled={!i} onClick={() => go(i - 1)}>← Previous</button>
-          <button style={{ ...nav, opacity: i < shown.length - 1 ? 1 : .4 }} disabled={i >= shown.length - 1} onClick={() => go(i + 1)}>Next →</button></div>
+          <button style={{ ...nav, opacity: !guest || i < shown.length - 1 ? 1 : .4 }} disabled={guest && i >= shown.length - 1} onClick={() => go(Math.min(i + 1, shown.length - 1))}>{!guest && i >= shown.length - 1 ? 'Save ✓' : 'Next →'}</button></div>
         <button className="qp-submit" onClick={submit} style={{ ...nav, position: 'fixed', right: 24, bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))', zIndex: 20, background: '#dc2626', borderColor: '#f87171' }}>Submit Paper</button></>}
     </div></div></div>;
 }
