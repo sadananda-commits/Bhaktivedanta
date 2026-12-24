@@ -10,7 +10,9 @@ const L = ['A', 'B', 'C', 'D'];
 const pairText = (left, right) => left.map((l, i) => `${l} → ${right[i] || '—'}`).join('; ');
 
 function fromStep(s, n) {
-  const base = { qid: String(n), text: s.Question, explanation: s.Explanation || '' };
+  const base = { qid: String(n), text: s.Question, explanation: s.Explanation || '',
+    section: s['Learning Section'], sectionBody: s['Learning Section Body'], teaching: s.Teaching,
+    image: s['Step Image URL'], moreUrl: s['Learn More URL'], moreLabel: s['Learn More Label'] };
   if (String(s['Question Type']).trim().toLowerCase() === 'descriptive') return { ...base, type: 'descriptive', options: [], correct: '' };
   if (String(s['Question Type']).toLowerCase().replace(/[\s_-]/g, '').startsWith('fillin')) {
     const o = L.filter(l => s[`Option ${l}`]).map(l => s[`Option ${l}`]), raw = String(s['Correct Option'] || '').trim();
@@ -32,24 +34,43 @@ const isDone = x => x.status === 'reviewed' && x.rows.every(markOk);
 const isReturned = x => x.status === 'retake' || (x.status === 'reviewed' && !isDone(x));
 const picked = {}; // retake choice made on the Assignments page
 
+// Unsubmitted answers are kept in this browser so a refresh does not lose them.
+const readDraft = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
+const writeDraft = (key, d) => { try { localStorage.setItem(key, JSON.stringify(d)); return true; } catch { return false; } };
+const dropDraft = key => { try { localStorage.removeItem(key); } catch {} };
+
 export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onShare, shared, onSubmitted }) {
   const list = paper ? paper.questions : steps.map(fromStep).filter(q => q.type === 'fill' || q.type === 'descriptive' || q.options.length);
   const id = paper ? `TQ:${paper.set}` : module['Module ID'], title = paper ? paper.set : module.Title;
   const [i, setI] = useState(0), [ans, setAns] = useState({}), [msg, setMsg] = useState('Loading…'), [ready, setReady] = useState(false), [done, setDone] = useState(false);
-  const [only, setOnly] = useState(null), [choice, setChoice] = useState(null), mode = useRef(null);
-  const load = () => { setDone(false); setOnly(null); setChoice(null); setI(0); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
+  const [only, setOnly] = useState(null), [choice, setChoice] = useState(null), mode = useRef(null), base = useRef(''), [saved, setSaved] = useState(false);
+  const key = `vedanta_draft:${studentId}:${id}`;
+  // Fill the form with the answers given so far, and return to the question the student was on.
+  const restore = (a, indices) => {
+    const d = readDraft(key);
+    if (d && d.base === base.current && d.mode === mode.current) {
+      list.forEach((q, n) => { if (q.text in d.ans) a[n] = d.ans[q.text]; });
+      const at = indices.findIndex(n => list[n].text === d.at); if (at > 0) setI(at);
+    }
+    setAns(a);
+  };
+  const load = () => { setDone(false); setOnly(null); setChoice(null); setI(0); setSaved(false); if (guest) { setAns({}); setReady(true); setMsg(''); return; } setMsg('Loading…'); tq({ action: 'completed', studentId }).then(d => {
     if (d.error) return setMsg(d.error);
     const old = d.items.find(x => x.moduleId === id), a = {};
     if (old && isDone(old) && list.every(q => old.rows.some(r => r.question === q.text))) { setReady(false); return setMsg('✓ All answers are correct. See Completed Topics.'); }
     const back = old && isReturned(old);
+    base.current = old ? `${old.status}|${old.date}` : '';
+    const draft = readDraft(key);
+    if (back && draft?.base === base.current) mode.current = mode.current || draft.mode;
     mode.current = back ? mode.current || picked[id] || null : null; delete picked[id];
     if (back && !mode.current) { setReady(false); setChoice(old); return setMsg('Your teacher has returned this test.'); }
-    if (mode.current === 'all') { setAns({}); setReady(true); return setMsg('Full retake: answer every question again.'); }
+    if (mode.current === 'all') { restore({}, list.map((_, n) => n)); setReady(true); return setMsg('Full retake: answer every question again.'); }
+    let indices = list.map((_, n) => n);
     if (mode.current === 'wrong') {
       const wrong = list.map((q, n) => n).filter(n => old.rows.some(r => r.question === list[n].text && !markOk(r)));
-      setOnly(wrong.length ? wrong : null); }
+      setOnly(wrong.length ? wrong : null); if (wrong.length) indices = wrong; }
     old?.rows.forEach(r => { const n = list.findIndex(q => q.text === r.question); if (n >= 0 && r.raw) a[n] = JSON.parse(r.raw); });
-    setAns(a); setReady(true); setMsg(old ? 'Your last answers are filled in. Change any and submit again.' : ''); }); };
+    restore(a, indices); setReady(true); setMsg(old ? 'Your last answers are filled in. Change any and submit again.' : ''); }); };
   useEffect(load, [id, studentId]);
   const filled = v => Array.isArray(v) ? v.some(Boolean) : !!String(v || '').trim();
   const shown = only || list.map((_, n) => n);
@@ -63,9 +84,17 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
     const items = list.map((q, n) => ({ qid: q.qid, question: q.text, given: filled(ans[n]) ? show(q, ans[n]) : '', raw: JSON.stringify(ans[n] || ''), type: q.type, correct: q.correct || '', explanation: q.explanation || '' }));
     
     const d = await tq({ action: 'complete', keepCorrect: mode.current !== 'all', studentId, moduleId: id, subject: paper ? paper.subject : module.SubjectEN || module.Subject, topic: title, items });
-    if (d.ok) { mode.current = null; onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
+    if (d.ok) { dropDraft(key); setSaved(false); mode.current = null; onSubmitted?.(); setDone(true); setMsg('✓ Submitted. Your answers have been saved.'); } else { setMsg(d.error); setReady(true); }
   }
-  const at = shown[i], q = list[at], v = ans[at], set = x => setAns({ ...ans, [at]: x });
+  const at = shown[i], q = list[at], v = ans[at];
+  const keep = (answers, position) => {
+    if (guest) return;
+    const d = readDraft(key), same = d && d.base === base.current && d.mode === mode.current;
+    const texts = Object.fromEntries(Object.entries(answers).map(([n, x]) => [list[n].text, x]));
+    setSaved(writeDraft(key, { base: base.current, mode: mode.current, at: list[shown[position]]?.text, ans: { ...(same ? d.ans : {}), ...texts } }));
+  };
+  const set = x => { const next = { ...ans, [at]: x }; setAns(next); keep(next, i); };
+  const go = n => { setI(n); keep(ans, n); };
   const nav = { fontWeight: 800, fontSize: 17, padding: '14px 28px', borderRadius: 12, border: '2px solid #8b5cf6', background: '#2a2160', color: '#fff', cursor: 'pointer' };
   const box = { width: '100%', boxSizing: 'border-box', padding: 14, borderRadius: 10, border: '1px solid #2a3560', background: '#1e2850', color: '#e2e8f0', font: 'inherit' };
   function input() {
@@ -75,19 +104,24 @@ export function ExamPlayer({ module, steps, paper, studentId, onExit, guest, onS
     return <textarea style={box} rows={q.type === 'fill' ? 1 : 8} placeholder="Type your answer here" value={v || ''} onChange={e => set(e.target.value)} />;
   }
   return <div className="lp-fullscreen">
-    <div className="lp-fs-header"><button className="lp-fs-back" onClick={onExit} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{title}</div>{onShare && <button className="asgn-share-btn" onClick={onShare} style={{ marginLeft: 'auto' }}><i className={`fa-solid ${shared ? 'fa-check' : 'fa-share-nodes'}`} /> {shared ? 'Copied!' : 'Share'}</button>}</div>
+    <div className="lp-fs-header"><button className="lp-fs-back" onClick={onExit} aria-label="Back"><i className="fa-solid fa-arrow-left" /></button><div className="lp-fs-title">{(ready && !done && q?.section) || title}</div>{onShare && <button className="asgn-share-btn" onClick={onShare} style={{ marginLeft: 'auto' }}><i className={`fa-solid ${shared ? 'fa-check' : 'fa-share-nodes'}`} /> {shared ? 'Copied!' : 'Share'}</button>}</div>
     <div className="lp-bar-outer lp-fs-bar"><div className="lp-bar-fill" style={{ width: `${list.length ? (i + 1) / shown.length * 100 : 0}%` }} /></div>
     <div className="lp-fs-body"><div className="lp-fs-inner" style={{ paddingBottom: 100 }}>
       <p role="status">{msg}</p>
       {done && !guest && <button style={nav} onClick={load}>Change answers</button>}
       {choice && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}><button style={nav} onClick={() => retake('all')}>Retake complete test</button><button style={nav} onClick={() => retake('wrong')}>Retake incorrect only</button></div>}
       {ready && !done && q && <>
-        <select className="lp-jump-select" value={i} onChange={e => setI(Number(e.target.value))}>{shown.map((x, n) => <option key={x} value={n}>{filled(ans[x]) ? '●' : '○'} Question {n + 1} of {shown.length}</option>)}</select>
+        <select className="lp-jump-select" value={i} onChange={e => go(Number(e.target.value))}>{shown.map((x, n) => <option key={x} value={n}>{filled(ans[x]) ? '●' : '○'} Question {n + 1} of {shown.length}</option>)}</select>
+        {q.sectionBody && <div className="lp-fs-learn-sec"><div className="lp-fs-learn-sec-hd"><i className="fa-solid fa-book-open" /><span>Learning Section</span></div><p>{q.sectionBody}</p></div>}
+        {q.teaching && <div className="lp-fs-teach"><i className="fa-solid fa-lightbulb lp-fs-teach-icon" /><p>{q.teaching}</p></div>}
+        {q.image && <div className="lp-fs-step-img" key={q.image}><img src={q.image} alt="Question illustration" onError={e => { e.currentTarget.parentElement.style.display = 'none'; }} /></div>}
         {q.definition && <div className="lp-fs-teach"><i className="fa-solid fa-lightbulb lp-fs-teach-icon" /><p>{q.definition}</p></div>}
         <div className="lp-fs-question">{q.text}</div>{input()}
+        {q.moreUrl && <p><a className="lp-learnmore" href={q.moreUrl} target="_blank" rel="noopener noreferrer"><i className="fa-solid fa-book-open" /> {q.moreLabel || 'Learn more'}</a></p>}
+        {saved && <p style={{ textAlign: 'center', color: '#4ade80', fontSize: 13 }}>✓ Answers saved on this device</p>}
         <div className="qp-nav" style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 24 }}>
-          <button style={{ ...nav, opacity: i ? 1 : .4 }} disabled={!i} onClick={() => setI(i - 1)}>← Previous</button>
-          <button style={{ ...nav, opacity: i < shown.length - 1 ? 1 : .4 }} disabled={i >= shown.length - 1} onClick={() => setI(i + 1)}>Next →</button></div>
+          <button style={{ ...nav, opacity: i ? 1 : .4 }} disabled={!i} onClick={() => go(i - 1)}>← Previous</button>
+          <button style={{ ...nav, opacity: i < shown.length - 1 ? 1 : .4 }} disabled={i >= shown.length - 1} onClick={() => go(i + 1)}>Next →</button></div>
         <button className="qp-submit" onClick={submit} style={{ ...nav, position: 'fixed', right: 24, bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))', zIndex: 20, background: '#dc2626', borderColor: '#f87171' }}>Submit Paper</button></>}
     </div></div></div>;
 }
