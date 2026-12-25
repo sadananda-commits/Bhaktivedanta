@@ -11,7 +11,7 @@
 //   QUIZ_UPLOAD_KEY         the upload password typed in the uploader's Settings
 
 import crypto from 'crypto';
-import quizHandler from './quiz';
+import quizHandler from '../quiz';
 
 const ALLOWED_ACTIONS = new Set(['createQuiz', 'addQuestions', 'getMyQuizzes']);
 
