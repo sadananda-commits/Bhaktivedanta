@@ -1088,7 +1088,7 @@ function ParentPortalInner() {
                   </button>
                 )}
 
-                {ptUser?.role === 'Teacher' && (
+                {(ptUser?.role === 'Teacher' || ptUser?.role === 'Parent') && (
                   <button
                     className="ptsb-student"
                     style={{ width: '100%', marginBottom: '10px' }}
@@ -1236,6 +1236,17 @@ function ParentPortalInner() {
                         </div>
                       </div>
                     </div>
+
+                    <button
+                      className="pt-tab"
+                      style={{ marginBottom: '12px' }}
+                      onClick={() => {
+                        localStorage.setItem('vedanta_view', JSON.stringify({ id: selectedStudent.studentId, name: selectedStudent.studentName, classLevel: selectedStudent.classLevel || '', at: Date.now() }));
+                        window.open('/portal?asStudent=1', '_blank', 'noopener');
+                      }}
+                    >
+                      <i className="fa-solid fa-eye" style={{marginRight:'6px'}} />View as student
+                    </button>
 
                     {/* Tab navigation */}
                     <div className="pt-tabs">

@@ -33,13 +33,17 @@ import { PresenceProvider } from '../lib/PresenceContext';
 import { isRowActive, useSoundEngine, FireworksOverlay, StreakToast, useTestTimer } from '../components/QuizPlayer';
 import { PORTAL_CSS } from '../lib/portalStyles';
 
-import GroupChat from '../components/GroupChat';
-import ChatNotifications from '../components/ChatNotifications';
-import AssignmentNotifications from '../components/AssignmentNotifications';
+import GroupChatBase from '../components/GroupChat';
+const GroupChat = studentView ? () => null : GroupChatBase;
+import ChatNotificationsBase from '../components/ChatNotifications';
+const ChatNotifications = studentView ? () => null : ChatNotificationsBase;
+import AssignmentNotificationsBase from '../components/AssignmentNotifications';
+const AssignmentNotifications = studentView ? () => null : AssignmentNotificationsBase;
 
 
 
 import { signOutBeacon } from '../hooks/usePresenceHeartbeat';
+import { studentView, exitView } from '../utils/viewAsStudent';
 import { requestCallNotificationPermission } from '../hooks/useIncomingCallRinger';
 import { QUIZ_LEARNING_MODULES_DA, QUIZ_LEARNING_STEPS_DA, QUIZ_ASSIGNMENT_SUBJECTS_DA } from '../lib/quizContentDA';
 import {
@@ -64,8 +68,10 @@ const RetakePanel = dynamic(() => import('../components/QuestionPapers').then(m 
 import { useReturned } from '../components/QuestionPapers';
 const RetakeButtons = dynamic(() => import('../components/QuestionPapers').then(m => m.RetakeButtons), { ssr: false });
 const AssignedPaper = dynamic(() => import('../components/QuestionPapers').then(m => m.AssignedPaper), { ssr: false });
-const CallManager = dynamic(() => import('../components/CallManager'), { ssr: false });
-const OnlineStudents = dynamic(() => import('../components/OnlineStudents').then(m => m.OnlineStudents), { ssr: false });
+const CallManagerBase = dynamic(() => import('../components/CallManager'), { ssr: false });
+const CallManager = studentView ? () => null : CallManagerBase;
+const OnlineStudentsBase = dynamic(() => import('../components/OnlineStudents').then(m => m.OnlineStudents), { ssr: false });
+const OnlineStudents = studentView ? () => null : OnlineStudentsBase;
 const CallMultipleDialog = dynamic(() => import('../components/CallMultipleDialog').then(m => m.CallMultipleDialog), { ssr: false });
 
 
@@ -1581,6 +1587,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
   };
 
   const handleLogout = () => {
+    if (studentView) return exitView();
     // Tell the server this device is deliberately signing out, right now —
     // distinct from just going idle or briefly missing a heartbeat, and
     // what makes a classmate's call fail fast with "signed out" instead of
@@ -1609,7 +1616,7 @@ NAV.splice(NAV.findIndex(n => n.ID === 'assignments') + 1, 0, { ID:'qpapers', La
   // the app already assumed it worked.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('vedanta_profile');
+      const saved = studentView ? JSON.stringify(studentView) : localStorage.getItem('vedanta_profile');
       if (saved) {
         const parsed = JSON.parse(saved);
         // Only restore if there's a real studentId — don't restore a half-empty state
@@ -2031,6 +2038,13 @@ useEffect(() => {
         </div>
       ) : (
         <div className={`dash${activeModuleId ? ' quiz-mode' : ''}`}>
+
+          {studentView && (
+            <div style={{position:'fixed',left:'50%',bottom:'12px',transform:'translateX(-50%)',zIndex:1000,display:'flex',gap:'12px',alignItems:'center',background:'#f59e0b',color:'#111',padding:'8px 14px',borderRadius:'999px',fontSize:'13px',fontWeight:700,whiteSpace:'nowrap'}}>
+              <span>Viewing as {studentView.name} (not saved)</span>
+              <button onClick={exitView} style={{border:0,borderRadius:'999px',padding:'4px 10px',cursor:'pointer'}}>Close</button>
+            </div>
+          )}
 
           {/* GROUP CHAT — mounted once, unconditionally, at the top level.
               GroupChat renders itself as a fixed-position bubble/panel, not
