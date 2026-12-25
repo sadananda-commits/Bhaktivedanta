@@ -1,0 +1,2910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subject Content Manager · Universal Uploader</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- XLSX Library - Essential for Excel upload -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.min.js" defer></script>
+    <!-- Backup XLSX Library if CDN fails -->
+    <script>
+        // Check XLSX after a delay (for CDN loading)
+        window.addEventListener('load', function() {
+            if (typeof XLSX === 'undefined') {
+                // Load backup from alternative CDN
+                const script = document.createElement('script');
+                script.src = 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js';
+                script.onload = function() {
+                    console.log('✅ XLSX library loaded from backup CDN');
+                    if (window.xlsxLoaded) window.xlsxLoaded();
+                };
+                script.onerror = function() {
+                    console.error('❌ Failed to load XLSX from both CDNs');
+                };
+                document.head.appendChild(script);
+            } else {
+                console.log('✅ XLSX library loaded successfully');
+            }
+        });
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #0f172a;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #1e40af 0%, #1e3a8a 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .step {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #1e293b;
+            border-radius: 8px;
+            border-left: 4px solid #0ea5e9;
+        }
+
+        .step.active {
+            border-left-color: #10b981;
+            background: #1e293b;
+        }
+
+        .step h2 {
+            color: #e2e8f0;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .step-number {
+            display: inline-block;
+            width: 30px;
+            height: 30px;
+            background: #0ea5e9;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 30px;
+            margin-right: 10px;
+            font-weight: bold;
+        }
+
+        .step.active .step-number {
+            background: #10b981;
+        }
+
+        .field {
+            margin-bottom: 15px;
+        }
+
+        .field label {
+            display: block;
+            margin-bottom: 8px;
+            color: #cbd5e1;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .field input, .field select, .field textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            background: #0f172a;
+            color: #e2e8f0;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .field input:focus, .field select:focus, .field textarea:focus {
+            outline: none;
+            border-color: #0ea5e9;
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.1);
+        }
+
+        .field small {
+            display: block;
+            margin-top: 5px;
+            color: #94a3b8;
+            font-size: 12px;
+        }
+
+        .mcq-correct-checks {
+            display: flex;
+            gap: 18px;
+            padding: 10px 12px;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            background: #0f172a;
+        }
+
+        .mcq-correct-checks label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #e2e8f0;
+            font-weight: 600;
+            cursor: pointer;
+            margin-bottom: 0;
+        }
+
+        .mcq-correct-checks input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .grid2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .grid3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 14px;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: #0ea5e9;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #0284c7;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+        }
+
+        .btn-primary:disabled {
+            background: #334155;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-ghost {
+            background: #334155;
+            color: #e2e8f0;
+        }
+
+        .btn-ghost:hover {
+            background: #475569;
+        }
+
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 13px;
+        }
+
+        .alert {
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            display: flex;
+            gap: 10px;
+            font-size: 14px;
+        }
+
+        .alert.ok {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+
+        .alert.err {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+
+        .alert.info {
+            background: #dbeafe;
+            color: #1e40af;
+            border: 1px solid #93c5fd;
+        }
+
+        .alert i {
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #334155;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #10b981;
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .progress-text {
+            font-size: 14px;
+            color: #cbd5e1;
+            margin-bottom: 5px;
+        }
+
+        .status-message {
+            font-size: 14px;
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 4px;
+            background: #1e293b;
+            color: #cbd5e1;
+        }
+
+        .status-message.success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-message.warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .question-card {
+            background: #1e293b;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 3px solid #0ea5e9;
+        }
+
+        .question-card.mcq {
+            border-left-color: #8b5cf6;
+        }
+
+        .question-card.match {
+            border-left-color: #ec4899;
+        }
+
+        .question-info {
+            flex: 1;
+            font-size: 13px;
+        }
+
+        .question-type {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-right: 8px;
+        }
+
+        .question-type.mcq {
+            background: #ede9fe;
+            color: #5b21b6;
+        }
+
+        .question-type.match {
+            background: #fce7f3;
+            color: #831843;
+        }
+
+        .tab-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #334155;
+        }
+
+        .tab-button {
+            padding: 10px 15px;
+            background: none;
+            border: none;
+            color: #94a3b8;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 14px;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .tab-button.active {
+            color: #0ea5e9;
+            border-bottom-color: #0ea5e9;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .chapter-select-wrapper {
+            position: relative;
+        }
+
+        .chapter-list {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            background: #0f172a;
+            margin-top: 8px;
+        }
+
+        .chapter-item {
+            padding: 10px;
+            cursor: pointer;
+            color: #cbd5e1;
+            border-bottom: 1px solid #334155;
+            transition: background 0.2s;
+        }
+
+        .chapter-item:hover {
+            background: #1e293b;
+        }
+
+        .chapter-item.selected {
+            background: #0ea5e9;
+            color: white;
+        }
+
+        .chapter-item:last-child {
+            border-bottom: none;
+        }
+
+        /* ===== Universal uploader: area chooser ===== */
+        .area-bar { padding: 22px 30px 6px; border-bottom: 1px solid #1e293b; }
+        .area-title { color: #e2e8f0; font-weight: 700; font-size: 15px; margin-bottom: 12px; }
+        .area-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .area-tile { text-align: left; background: #1e293b; border: 2px solid #334155; border-radius: 12px; padding: 14px 14px 12px;
+                     color: #cbd5e1; cursor: pointer; transition: transform .12s, border-color .15s, box-shadow .15s; font: inherit; }
+        .area-tile:hover { transform: translateY(-2px); border-color: var(--ac, #0ea5e9); }
+        .area-tile .ai { font-size: 26px; display: block; margin-bottom: 6px; }
+        .area-tile b { display: block; color: #f1f5f9; font-size: 15px; }
+        .area-tile small { display: block; margin-top: 4px; font-size: 12px; color: #94a3b8; line-height: 1.35; }
+        .area-tile[data-area="bank"]  { --ac: #0ea5e9; }
+        .area-tile[data-area="paper"] { --ac: #f59e0b; }
+        .area-tile[data-area="quiz"]  { --ac: #10b981; }
+        .area-tile.on { border-color: var(--ac); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 30%, transparent); background: #172033; }
+        .area-hint { color: #94a3b8; font-size: 13px; margin: 12px 0 14px; }
+        .area-hint b { color: #e2e8f0; }
+        @media (max-width: 640px) { .area-tiles { grid-template-columns: 1fr; } .area-bar { padding: 16px 14px 4px; } }
+        body[data-area="quiz"] #step1, body[data-area="quiz"] #step2, body[data-area="quiz"] #step3 { display: none !important; }
+        #quizPanel { display: none; padding: 0 30px 30px; }
+        body[data-area="quiz"] #quizPanel { display: block; }
+        .qz-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; margin-top: 14px; }
+        .qz-card.off { opacity: .55; }
+        .qz-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+        .qz-row .field { flex: 1; min-width: 150px; margin-bottom: 8px; }
+        .qz-issue { color: #fca5a5; font-size: 13px; margin-top: 4px; }
+        .qz-ok { color: #6ee7b7; font-size: 13px; }
+        .qz-table { width: 100%; border-collapse: collapse; color: #cbd5e1; font-size: 12px; margin-top: 8px; }
+        .qz-table th, .qz-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #334155; vertical-align: top; }
+        .qz-table th { color: #94a3b8; font-size: 11px; text-transform: uppercase; }
+        .qz-note { background: #422006; border: 1px solid #b45309; color: #fde68a; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-book"></i> Subject Content Manager <span style="font-size:14px;opacity:.8">· Universal</span></h1>
+            <p>One uploader for the Question Bank, Question Papers and Online Quizzes</p>
+            <button class="btn btn-ghost" onclick="showSettings()" style="position: absolute; top: 20px; right: 20px; font-size: 16px;">
+                <i class="fas fa-cog"></i>
+            </button>
+        </div>
+
+        <!-- SETTINGS MODAL -->
+        <div id="settingsModal" class="hidden" style="
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        " onclick="closeSettingsOnBackdropClick(event)">
+            <div style="
+                background: #0f172a;
+                padding: 30px;
+                border-radius: 12px;
+                max-width: 600px;
+                width: 90%;
+                border: 2px solid #0ea5e9;
+            " onclick="event.stopPropagation()">
+                <h2 style="color: #e2e8f0; margin-bottom: 20px;">⚙️ Settings</h2>
+
+                <div class="field">
+                    <label>Apps Script Deployment URL *</label>
+                    <input type="text" id="deploymentUrlInput" placeholder="https://script.google.com/macros/s/YOUR_ID/exec" 
+                           value="" style="width: 100%;">
+                    <small style="color: #94a3b8; margin-top: 10px;">
+                        <strong>How to get this URL:</strong>
+                        <br>1. Open your Apps Script project
+                        <br>2. Click "Deploy" → "All deployments"
+                        <br>3. Copy the URL ending with <strong>/exec</strong> (preferred for API calls)
+                        <br>4. Format: <code>https://script.google.com/macros/s/YOUR_ID/exec</code>
+                        <br>5. Paste it here
+                    </small>
+                </div>
+
+                <div class="field" style="margin-top: 20px;">
+                    <label>Upload password *</label>
+                    <input type="password" id="uploadPasswordInput" autocomplete="off" placeholder="The password set in Apps Script" style="width: 100%;">
+                    <small style="color: #94a3b8; margin-top: 8px; display:block;">Typed once and kept only in this browser (it is no longer written inside this page).</small>
+                </div>
+
+                <div class="field">
+                    <label>Parents portal address <span style="color:#94a3b8; font-weight:400;">(for Online Quizzes)</span></label>
+                    <input type="url" id="portalUrlInput" placeholder="https://your-parents-portal.vercel.app" style="width: 100%;">
+                </div>
+                <div class="field">
+                    <label>Quiz owner (host) email <span style="color:#94a3b8; font-weight:400;">(for Online Quizzes)</span></label>
+                    <input type="email" id="hostEmailInput" placeholder="teacher@example.com" style="width: 100%;">
+                    <small style="color: #94a3b8; margin-top: 8px; display:block;">Quizzes are created under this email and show in its "My quizzes" list.</small>
+                </div>
+
+                <div style="margin-top: 20px; display: flex; gap: 10px;">
+                    <button class="btn btn-primary" onclick="saveDeploymentUrl()">
+                        <i class="fas fa-save"></i> Save
+                    </button>
+                    <button class="btn btn-ghost" onclick="closeSettings()">
+                        <i class="fas fa-times"></i> Cancel
+                    </button>
+                </div>
+
+                <div id="urlStatus" style="margin-top: 15px;"></div>
+            </div>
+        </div>
+
+        <!-- REORGANISE SUBJECT: CONFIRMATION MODAL -->
+        <div id="reorganiseConfirmModal" class="hidden" style="
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000;
+        ">
+            <div style="background: #0f172a; padding: 30px; border-radius: 12px; max-width: 540px; width: 90%; border: 2px solid #f59e0b;">
+                <h2 style="color: #e2e8f0; margin-bottom: 10px;">🎉 Reorganise Subject</h2>
+                <div id="reorganiseTargetLabel" style="color: #94a3b8; margin-bottom: 15px; font-size: 14px;"></div>
+
+                <p style="color: #cbd5e1; margin-bottom: 10px;">This operation will:</p>
+                <ul style="color: #cbd5e1; font-size: 14px; line-height: 1.9; margin-bottom: 15px; padding-left: 20px;">
+                    <li>Regenerate Module IDs and update all Module references</li>
+                    <li>Recover any steps pointing at a missing Module ID into a new module, following the same ID rule</li>
+                    <li>Renumber Learning Steps</li>
+                    <li>Physically group each module's questions together in curriculum order, sorted by Step Number - not just relabel numbers in place</li>
+                    <li>Detect duplicate questions and duplicate long answers</li>
+                    <li>Highlight partial duplicates with a reason, for you to review</li>
+                    <li>Normalize Question Type to "MCQ" / "MatchTheFollowing"</li>
+                    <li>Set "Active" to TRUE for every valid row</li>
+                    <li style="color: #34d399;"><strong>Preserve every question by default</strong></li>
+                    <li style="color: #f87171;">Automatically delete <strong>exact</strong> duplicates - rows with the identical question AND identical answer - keeping only the first copy</li>
+                    <li style="color: #fbbf24;">For every other duplicate (same question <em>or</em> same answer, not both), delete <strong>only</strong> rows YOU previously marked "OK to Delete" in the Review Status column</li>
+                </ul>
+
+                <div id="reorganiseCurrentStats" style="background: #1e293b; border-radius: 8px; padding: 12px; margin-bottom: 15px; font-size: 13px; color: #94a3b8;">
+                    Loading current counts...
+                </div>
+
+                <p style="color: #94a3b8; font-size: 13px; margin-bottom: 20px;">This process may take a few moments.</p>
+
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-primary" onclick="confirmReorganiseSubject()">
+                        <i class="fas fa-check"></i> Reorganise
+                    </button>
+                    <button class="btn btn-ghost" onclick="closeReorganiseConfirm()">
+                        <i class="fas fa-times"></i> Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- REORGANISE SUBJECT: PROGRESS MODAL -->
+        <div id="reorganiseProgressModal" class="hidden" style="
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1001;
+        ">
+            <div style="background: #0f172a; padding: 30px; border-radius: 12px; max-width: 480px; width: 90%; border: 2px solid #0ea5e9;">
+                <h2 style="color: #e2e8f0; margin-bottom: 15px;"><i class="fas fa-cog fa-spin"></i> Reorganising Subject...</h2>
+                <div class="progress-text" id="reorganiseStageText">Starting...</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="reorganiseProgressFill"></div>
+                </div>
+                <div class="progress-text" style="text-align: right;"><span id="reorganiseProgressPercent">0</span>%</div>
+                <p style="color: #94a3b8; font-size: 12px; margin-top: 15px;">Please don't close this window while reorganisation is in progress.</p>
+            </div>
+        </div>
+
+        <!-- REORGANISE SUBJECT: COMPLETION SUMMARY MODAL -->
+        <div id="reorganiseSummaryModal" class="hidden" style="
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000;
+        ">
+            <div style="background: #0f172a; padding: 30px; border-radius: 12px; max-width: 480px; width: 90%; border: 2px solid #10b981;">
+                <h2 id="reorganiseSummaryTitle" style="color: #e2e8f0; margin-bottom: 15px;">✅ Reorganisation Complete</h2>
+                <div id="reorganiseSummaryBody" style="color: #cbd5e1; font-size: 14px; line-height: 1.9;"></div>
+                <button class="btn btn-primary" onclick="closeReorganiseSummary()" style="margin-top: 20px;">
+                    <i class="fas fa-check"></i> Done
+                </button>
+            </div>
+        </div>
+
+        <div class="content">
+            <!-- AREA CHOOSER -->
+            <div class="area-bar" style="margin: -30px -30px 20px;">
+                <div class="area-title">Where should these questions go?</div>
+                <div class="area-tiles">
+                    <button type="button" class="area-tile" data-area="bank" onclick="chooseArea('bank')">
+                        <span class="ai">📚</span><b>Question Bank</b>
+                        <small>Students portal · practice questions of every type, by class, subject and chapter</small>
+                    </button>
+                    <button type="button" class="area-tile" data-area="paper" onclick="chooseArea('paper')">
+                        <span class="ai">📝</span><b>Question Papers</b>
+                        <small>Students portal · fill-in-the-blank and other papers the teacher reviews</small>
+                    </button>
+                    <button type="button" class="area-tile" data-area="quiz" onclick="chooseArea('quiz')">
+                        <span class="ai">🎯</span><b>Online Quizzes</b>
+                        <small>Parents portal · live multiple-choice quizzes, one workbook tab per quiz</small>
+                    </button>
+                </div>
+                <div class="area-hint" id="areaHint"></div>
+            </div>
+
+            <!-- ONLINE QUIZZES -->
+            <div id="quizPanel" style="padding: 0;">
+                <h2 style="color:#e2e8f0; margin-bottom: 14px;"><span class="step-number">🎯</span> Online Quizzes: upload a quiz workbook</h2>
+                <div class="alert info">
+                    <i class="fas fa-info-circle"></i>
+                    <div>One Excel workbook can hold many quizzes: <strong>each tab is one quiz</strong> and the tab name becomes the quiz title.
+                    Columns: Q Num, Question Text, Option A to D, Correct Answer (e.g. <code>A</code> or <code>A,C</code>), Explanation, Time Limit (sec), Points, Media URL.</div>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom: 14px;">
+                    <button class="btn btn-ghost" onclick="downloadQuizTemplate()"><i class="fas fa-download"></i> Download workbook template</button>
+                </div>
+                <div class="field">
+                    <label>Select the filled workbook</label>
+                    <input type="file" id="quizFile" accept=".xlsx,.xls" onchange="handleQuizFile(event)">
+                </div>
+                <div class="field" style="max-width: 260px;">
+                    <label>Default time limit per question (seconds)</label>
+                    <input type="number" id="quizDefaultTime" value="20" min="5" max="600">
+                </div>
+                <div id="quizResults"></div>
+                <div id="quizActions" style="margin-top: 16px; display:none; gap: 10px; flex-wrap: wrap;">
+                    <button class="btn btn-primary" id="quizImportBtn" onclick="importQuizzes()"><i class="fas fa-upload"></i> Import quizzes</button>
+                    <button class="btn btn-ghost" onclick="clearQuizFile()"><i class="fas fa-times"></i> Clear</button>
+                </div>
+                <div class="qz-note" id="quizConnectNote"></div>
+            </div>
+            <!-- STEP 1: SELECT CLASS & SUBJECT -->
+            <div class="step active" id="step1">
+                <h2><span class="step-number">1</span> Select Class(es) & Subject</h2>
+                
+                <div class="grid2">
+                    <div class="field">
+                        <label>Primary Class Level *</label>
+                        <select id="classSelect" onchange="onClassChange()">
+                            <option value="">Select a class...</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Subject *</label>
+                        <select id="subjectSelect" onchange="onSubjectChange()">
+                            <option value="">Select a subject...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- ADDITIONAL CLASSES (Optional) -->
+                <div style="margin-top: 20px; padding: 15px; background: #1e293b; border-radius: 8px; border-left: 3px solid #0ea5e9;">
+                    <h3 style="color: #cbd5e1; margin-bottom: 15px; font-size: 14px;">
+                        <i class="fas fa-plus-circle"></i> Add Another Class (Optional)
+                    </h3>
+                    <p style="color: #94a3b8; font-size: 13px; margin-bottom: 15px;">
+                        Same questions can be uploaded to multiple classes if they share the same subject.
+                    </p>
+                    <div id="additionalClassesContainer"></div>
+                    <button class="btn btn-ghost btn-small" onclick="addAdditionalClass()" style="margin-top: 10px;">
+                        <i class="fas fa-plus"></i> Add Class
+                    </button>
+                </div>
+
+                <!-- SUMMARY OF SELECTED CLASSES -->
+                <div style="margin-top: 20px; padding: 12px; background: #0f172a; border-radius: 6px; border: 1px solid #334155;">
+                    <strong style="color: #cbd5e1;">Selected for upload:</strong>
+                    <div id="selectedClassesSummary" style="margin-top: 8px; color: #a1a5b3; font-size: 13px;">
+                        <i style="color: #94a3b8;">Select a class above...</i>
+                    </div>
+                </div>
+
+                <!-- REORGANISE SUBJECT (available once Class + Subject are both selected) -->
+                <div id="reorganiseSection" class="hidden" style="margin-top: 20px; padding: 15px; background: #1e293b; border-radius: 8px; border-left: 3px solid #f59e0b;">
+                    <h3 style="color: #cbd5e1; margin-bottom: 8px; font-size: 14px;">
+                        <i class="fas fa-broom"></i> Maintenance
+                    </h3>
+                    <p style="color: #94a3b8; font-size: 13px; margin-bottom: 12px;">
+                        Clean up Module IDs, step numbering, and flag likely duplicate questions for this Class + Subject.
+                    </p>
+                    <button class="btn btn-ghost" onclick="openReorganiseConfirm()">
+                        🎉 Reorganise Subject
+                    </button>
+                </div>
+
+                <button class="btn btn-primary" onclick="goToStep2()" id="nextBtn" disabled style="margin-top: 20px;">
+                    <i class="fas fa-arrow-right"></i> Next
+                </button>
+            </div>
+
+            <!-- STEP 2: SELECT CHAPTER (OPTIONAL) -->
+            <div class="step" id="step2" style="display: none;">
+                <h2><span class="step-number">2</span> Select Chapter (Optional)</h2>
+                
+                <div class="alert info">
+                    <i class="fas fa-info-circle"></i>
+                    <div>
+                        <strong>Optional Step:</strong> You can select an existing chapter from the dropdown, or skip this step. 
+                        When you upload the Excel file, the system will automatically detect chapters from the "Module Title" column.
+                    </div>
+                </div>
+                
+                <div class="field">
+                    <label>Chapter Title (Optional)</label>
+                    <select id="chapterDropdown" onchange="onChapterSelected()">
+                        <option value="">-- Select Existing Chapter or Create New --</option>
+                    </select>
+                    <small>Choose from existing chapters or skip to auto-detect from Excel file</small>
+                </div>
+
+                <div style="margin-top: 15px;" id="newChapterField" class="field hidden">
+                    <label>New Chapter Name</label>
+                    <input type="text" id="newChapterName" placeholder="Enter new chapter name...">
+                    <small>You selected "Create New" - enter the chapter name</small>
+                </div>
+
+                <div style="margin-top: 20px; display: flex; gap: 10px;">
+                    <button class="btn btn-ghost" onclick="goToStep1()">
+                        <i class="fas fa-arrow-left"></i> Back
+                    </button>
+                    <button class="btn btn-ghost" onclick="skipChapterSelection()">
+                        <i class="fas fa-forward"></i> Skip (Auto-detect)
+                    </button>
+                    <button class="btn btn-primary" onclick="goToStep3()">
+                        <i class="fas fa-arrow-right"></i> Next with Selection
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 3: UPLOAD QUESTIONS -->
+            <div class="step" id="step3" style="display: none;">
+                <h2><span class="step-number">3</span> <span id="step3Title">Upload Questions</span></h2>
+
+                <div class="alert info">
+                    <i class="fas fa-info-circle"></i>
+                    <div id="step3Info"></div>
+                </div>
+
+                <!-- QUESTION PAPERS OPTIONS -->
+                <div id="paperOptions" class="alert info" style="display:none;">
+                    <i class="fas fa-file-alt"></i>
+                    <div style="flex:1;">
+                        <strong>Question Papers:</strong> after the questions are uploaded, each chapter is added to the <em>Papers</em> list and hidden from the Question Bank,
+                        so students see it only as a paper. Papers are named <code>5 · Subject · Chapter</code>.
+                        <div class="field" style="margin-top:10px; margin-bottom:0;">
+                            <label>Subject name shown in the paper title</label>
+                            <input type="text" id="paperLabel" placeholder="e.g. English" style="width:100%;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TABS -->
+                <div class="tab-buttons">
+                    <button class="tab-button active" onclick="switchTab('manual')">Manual Entry</button>
+                    <button class="tab-button" onclick="switchTab('excel')">Upload Excel</button>
+                    <button class="tab-button" onclick="switchTab('download')">Download Template</button>
+                </div>
+
+                <!-- MANUAL ENTRY TAB -->
+                <div id="tab-manual" class="tab-content active">
+                    <h3 style="color: #e2e8f0; margin-bottom: 15px;">Add Questions Manually</h3>
+
+                    <div class="field">
+                        <label>Chapter/Module Title (Optional)</label>
+                        <input type="text" id="manualChapterTitle" placeholder="If not selected in Step 2...">
+                        <small>If you didn't select a chapter in Step 2, you can enter it here</small>
+                    </div>
+
+                    <div class="field">
+                        <label>Question Type *</label>
+                        <select id="qType" onchange="updateQuestionForm()">
+                            <option value="MCQ">Multiple Choice (MCQ)</option>
+                            <option value="MatchTheFollowing">Match the Following</option>
+                        </select>
+                    </div>
+
+                    <!-- MCQ FORM -->
+                    <div id="mcqForm">
+                        <div class="grid2">
+                            <div class="field">
+                                <label>Question Text *</label>
+                                <textarea id="mcqQ" placeholder="What is...?"></textarea>
+                            </div>
+                            <div class="field">
+                                <label>Explanation (Optional)</label>
+                                <textarea id="mcqExpl" placeholder="Why is this answer correct?"></textarea>
+                            </div>
+                        </div>
+
+                        <h3 style="margin-top: 20px; color: #00c6a7;">Answer Options</h3>
+                        <div class="grid2">
+                            <div class="field">
+                                <label>A) *</label>
+                                <input type="text" id="mcqA" placeholder="Option A">
+                            </div>
+                            <div class="field">
+                                <label>B) *</label>
+                                <input type="text" id="mcqB" placeholder="Option B">
+                            </div>
+                            <div class="field">
+                                <label>C) *</label>
+                                <input type="text" id="mcqC" placeholder="Option C">
+                            </div>
+                            <div class="field">
+                                <label>D) *</label>
+                                <input type="text" id="mcqD" placeholder="Option D">
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label>Correct Answer(s) * <small style="color:#94a3b8;">(check ALL that apply &mdash; check more than one for a multi-select question)</small></label>
+                            <div class="mcq-correct-checks">
+                                <label><input type="checkbox" class="mcqCorrectChk" value="A"> A</label>
+                                <label><input type="checkbox" class="mcqCorrectChk" value="B"> B</label>
+                                <label><input type="checkbox" class="mcqCorrectChk" value="C"> C</label>
+                                <label><input type="checkbox" class="mcqCorrectChk" value="D"> D</label>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary" onclick="addMCQ()" style="margin-top: 15px;">
+                            <i class="fas fa-plus"></i> Add MCQ
+                        </button>
+                    </div>
+
+                    <!-- MATCH FORM -->
+                    <div id="matchForm" class="hidden">
+                        <div class="field">
+                            <label>Question Text *</label>
+                            <textarea id="matchQ" placeholder="Match the following..."></textarea>
+                        </div>
+
+                        <h3 style="margin-top: 20px; color: #00c6a7;">Matching Pairs (Min 2, Max 5)</h3>
+                        <div id="matchPairsContainer"></div>
+
+                        <button class="btn btn-ghost btn-small" onclick="addMatchPair()" style="margin: 10px 0;">
+                            <i class="fas fa-plus"></i> Add Pair
+                        </button>
+
+                        <div class="field" style="margin-top: 20px;">
+                            <label>Explanation (Optional)</label>
+                            <textarea id="matchExpl" placeholder="Explain the correct matches..."></textarea>
+                        </div>
+
+                        <button class="btn btn-primary" onclick="addMatch()" style="margin-top: 15px;">
+                            <i class="fas fa-plus"></i> Add Match
+                        </button>
+                    </div>
+
+                    <!-- QUESTIONS LIST -->
+                    <div style="margin-top: 30px;">
+                        <h3 style="color: #e2e8f0;">Questions Added: <span id="questionCount" style="color: #00c6a7;">0</span></h3>
+                        <div id="qList"></div>
+                    </div>
+                </div>
+
+                <!-- EXCEL UPLOAD TAB -->
+                <div id="tab-excel" class="tab-content">
+                    <h3 style="color: #e2e8f0; margin-bottom: 15px;">Upload from Excel</h3>
+
+                    <div class="alert info">
+                        <i class="fas fa-info-circle"></i>
+                        <div>
+                            <strong>v4.0 Single Sheet:</strong> Upload one "Questions" sheet with "Question Type" column.
+                            Include: Module Title, Question, Options/Pairs, etc.
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>Select Excel File</label>
+                        <input type="file" id="excelFile" accept=".xlsx,.xls,.csv" onchange="handleExcelUpload(event)">
+                    </div>
+
+                    <div id="excelProgress" class="hidden" style="margin: 20px 0;">
+                        <div class="progress-text">Processing: <span id="progressPercent">0</span>%</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                        <div id="progressStatus" style="font-size: 12px; color: #8b97ad;"></div>
+                    </div>
+
+                    <div id="excelPreview"></div>
+
+                    <div id="excelTableContainer" class="hidden" style="margin-top: 20px; overflow-x: auto;">
+                        <table style="width: 100%; border-collapse: collapse; color: #cbd5e1; font-size: 13px;">
+                            <thead id="excelTableHead" style="background: #1e293b; border-bottom: 2px solid #334155;"></thead>
+                            <tbody id="excelTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="excelButtons" style="margin-top: 20px; display: flex; gap: 10px;" class="hidden">
+                        <button class="btn btn-primary" onclick="confirmExcelUpload()">
+                            <i class="fas fa-check"></i> Confirm & Upload
+                        </button>
+                        <button class="btn btn-ghost" onclick="clearExcelPreview()">
+                            <i class="fas fa-times"></i> Cancel
+                        </button>
+                    </div>
+                </div>
+
+                <!-- DOWNLOAD TEMPLATE TAB -->
+                <div id="tab-download" class="tab-content">
+                    <h3 style="color: #e2e8f0; margin-bottom: 15px;">Download Template</h3>
+
+                    <p style="color: #cbd5e1; margin-bottom: 15px;">Use this template to prepare questions for upload in v4.0 format (single sheet with Question Type)</p>
+
+                    <button class="btn btn-primary" onclick="downloadTemplate()">
+                        <i class="fas fa-download"></i> Download Template
+                    </button>
+                </div>
+
+                <!-- ACTION BUTTONS -->
+                <div style="margin-top: 30px;">
+                    <!-- SUBMISSION SUMMARY -->
+                    <div id="submissionSummary" style="display: none; padding: 15px; background: #1e293b; border-radius: 8px; border-left: 4px solid #0ea5e9; margin-bottom: 20px;">
+                        <h3 style="color: #cbd5e1; margin-bottom: 10px;">
+                            <i class="fas fa-check-circle"></i> Ready to Submit
+                        </h3>
+                        <div style="color: #a1a5b3; font-size: 13px;">
+                            <div><strong>Classes:</strong> <span id="summaryClasses"></span></div>
+                            <div><strong>Subject:</strong> <span id="summarySubject"></span></div>
+                            <div><strong>Questions:</strong> <span id="summaryQCount"></span></div>
+                            <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #334155;">
+                                <em>Click "Submit & Upload" to proceed</em>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-ghost" onclick="goToStep2()">
+                            <i class="fas fa-arrow-left"></i> Back
+                        </button>
+                        <button class="btn btn-primary" onclick="submitQuestions()" id="submitBtn" disabled>
+                            <i class="fas fa-upload"></i> Submit & Upload
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========================================================================
+        // STATE MANAGEMENT
+        // ========================================================================
+
+        const state = {
+            scriptUrl: localStorage.getItem('deploymentUrl') || '', // Load from storage
+            secret: localStorage.getItem('uploadPassword') || '',  // typed in Settings, not stored in this file
+            area: localStorage.getItem('scm.area') || 'bank',
+            portalUrl: localStorage.getItem('quizPortalUrl') || '',
+            hostEmail: localStorage.getItem('quizHostEmail') || '',
+            selectedClass: null,
+            selectedClasses: [],  // NEW: Multiple classes support
+            selectedSubject: null,
+            selectedChapter: null,
+            selectedChapterModule: null,
+            questions: [],
+            allClasses: [],
+            allSubjects: [],
+            existingChapters: [],
+            allModules: []
+        };
+
+        // Hosted inside the Parents portal: use this site's address and the signed-in teacher as quiz owner.
+        if (location.protocol.startsWith('http')) state.portalUrl = location.origin;
+        const hostFromLink = new URLSearchParams(location.hash.slice(1)).get('host');
+        if (hostFromLink) state.hostEmail = hostFromLink;
+
+        let excelData = [];
+        let matchPairCount = 0;
+
+        // ========================================================================
+        // SETTINGS & CONFIGURATION
+        // ========================================================================
+
+        function showSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex';
+            document.getElementById('deploymentUrlInput').value = state.scriptUrl;
+            document.getElementById('uploadPasswordInput').value = state.secret;
+            document.getElementById('portalUrlInput').value = state.portalUrl;
+            document.getElementById('hostEmailInput').value = state.hostEmail;
+            document.getElementById('urlStatus').innerHTML = '';  // Clear any previous status
+        }
+
+        function closeSettings() {
+            const modal = document.getElementById('settingsModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.style.display = 'none';
+            }
+        }
+
+        function closeSettingsOnBackdropClick(event) {
+            // Only close if clicking on the background (not the modal content)
+            if (event.target.id === 'settingsModal') {
+                closeSettings();
+            }
+        }
+
+        // Add escape key handler
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                const modal = document.getElementById('settingsModal');
+                if (modal && !modal.classList.contains('hidden')) {
+                    closeSettings();
+                }
+            }
+        });
+
+        function saveDeploymentUrl() {
+            const url = document.getElementById('deploymentUrlInput').value.trim();
+            
+            if (!url) {
+                document.getElementById('urlStatus').innerHTML = `
+                    <div class="alert err">
+                        <i class="fas fa-exclamation-circle"></i> URL cannot be empty
+                    </div>
+                `;
+                return;
+            }
+
+            if (!url.includes('script.google.com') || (!url.includes('/exec') && !url.includes('/useweb'))) {
+                document.getElementById('urlStatus').innerHTML = `
+                    <div class="alert err">
+                        <i class="fas fa-exclamation-circle"></i> URL doesn't look right. Should contain "script.google.com" and either "/exec" or "/useweb"
+                    </div>
+                `;
+                return;
+            }
+
+            const pw = document.getElementById('uploadPasswordInput').value.trim();
+            if (!pw) {
+                document.getElementById('urlStatus').innerHTML = '<div class="alert err"><i class="fas fa-exclamation-circle"></i> Enter the upload password</div>';
+                return;
+            }
+            // Save to state and localStorage
+            state.scriptUrl = url;
+            state.secret = pw;
+            localStorage.setItem('deploymentUrl', url);
+            localStorage.setItem('uploadPassword', pw);
+            state.portalUrl = document.getElementById('portalUrlInput').value.trim().replace(/\/+$/, '');
+            state.hostEmail = document.getElementById('hostEmailInput').value.trim();
+            localStorage.setItem('quizPortalUrl', state.portalUrl);
+            localStorage.setItem('quizHostEmail', state.hostEmail);
+
+            document.getElementById('urlStatus').innerHTML = `
+                <div class="alert ok">
+                    <i class="fas fa-check-circle"></i> URL saved successfully!
+                </div>
+            `;
+
+            setTimeout(() => {
+                closeSettings();
+                // Reload to test connection
+                location.reload();
+            }, 1500);
+        }
+
+        // ========================================================================
+        // INITIALIZATION
+        // ========================================================================
+
+        async function initApp() {
+            applyArea();
+            if (state.scriptUrl && !state.secret) { showSettings(); }
+            // Check if deployment URL is configured
+            if (!state.scriptUrl || state.scriptUrl === '') {
+                document.getElementById('step1').innerHTML = `
+                    <h2><span class="step-number">1</span> Configuration Required</h2>
+                    <div class="alert err">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <div>
+                            <strong>Deployment URL not configured!</strong>
+                            <p style="margin-top: 10px;">Click the ⚙️ button in the top right to configure the Apps Script deployment URL.</p>
+                            <p style="margin-top: 10px;"><strong>Where to get it:</strong></p>
+                            <ol style="margin-left: 20px; margin-top: 10px;">
+                                <li>Open your Apps Script project</li>
+                                <li>Click "Deploy" → "All deployments"</li>
+                                <li>Find the latest "Web app" deployment</li>
+                                <li>Copy the URL</li>
+                                <li>Paste it in Settings (⚙️)</li>
+                            </ol>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            await loadClasses();
+        }
+
+        async function loadClasses() {
+            try {
+                if (!state.scriptUrl) {
+                    throw new Error('Deployment URL not configured. Click ⚙️ to configure.');
+                }
+
+                const response = await fetch(state.scriptUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'getClasses',
+                        secret: state.secret
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                state.allClasses = data.classes || [];
+
+                if (state.allClasses.length === 0) {
+                    document.getElementById('step1').innerHTML = `
+                        <h2><span class="step-number">1</span> Select Class & Subject</h2>
+                        <div class="alert info">
+                            <i class="fas fa-info-circle"></i> No classes found. Check your backend configuration.
+                        </div>
+                    `;
+                    return;
+                }
+
+                const select = document.getElementById('classSelect');
+                state.allClasses.forEach(cls => {
+                    const option = document.createElement('option');
+                    option.value = cls;
+                    option.textContent = cls;
+                    select.appendChild(option);
+                });
+
+                console.log('✅ Classes loaded:', state.allClasses);
+            } catch (err) {
+                console.error('❌ Error loading classes:', err);
+                document.getElementById('step1').innerHTML = `
+                    <h2><span class="step-number">1</span> Select Class & Subject</h2>
+                    <div class="alert err">
+                        <i class="fas fa-circle-exclamation"></i>
+                        <div>
+                            <strong>Error connecting to backend:</strong>
+                            <p style="margin-top: 10px; font-family: monospace; font-size: 12px; word-break: break-all;">
+                                ${err.message}
+                            </p>
+                            <p style="margin-top: 10px;">
+                                <strong>Solutions:</strong>
+                                <ul style="margin-left: 20px; margin-top: 5px;">
+                                    <li>Check that deployment URL is correct (⚙️ Settings)</li>
+                                    <li>Make sure Apps Script is deployed as "Web app"</li>
+                                    <li>Verify the backend file is deployed</li>
+                                    <li>Check browser console (F12) for more details</li>
+                                </ul>
+                            </p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        async function onClassChange() {
+            const classLevel = document.getElementById('classSelect').value;
+            state.selectedClass = classLevel;
+            state.selectedSubject = '';
+            updateReorganiseSectionVisibility();
+
+            if (!classLevel) {
+                document.getElementById('subjectSelect').innerHTML = '<option value="">Select a subject...</option>';
+                updateNextButtonState();
+                updateSelectedClassesSummary();
+                return;
+            }
+
+            try {
+                const response = await fetch(state.scriptUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'getSubjects',
+                        class: classLevel,
+                        secret: state.secret
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                state.allSubjects = data.subjects || [];
+
+                const select = document.getElementById('subjectSelect');
+                select.innerHTML = '<option value="">Select a subject...</option>';
+                state.allSubjects.forEach(subj => {
+                    const option = document.createElement('option');
+                    option.value = subj;
+                    option.textContent = subj;
+                    select.appendChild(option);
+                });
+
+                console.log('✅ Subjects loaded:', state.allSubjects);
+                
+                // Clear additional classes when primary class changes
+                document.getElementById('additionalClassesContainer').innerHTML = '';
+                additionalClassCount = 0;
+                
+                updateNextButtonState();
+                updateSelectedClassesSummary();
+            } catch (err) {
+                console.error('❌ Error loading subjects:', err);
+                alert('Error loading subjects: ' + err.message);
+            }
+        }
+
+        async function onSubjectChange() {
+            const subject = document.getElementById('subjectSelect').value;
+            state.selectedSubject = subject;
+            updateNextButtonState();
+
+            // Load existing chapters when subject changes
+            if (subject) {
+                await loadExistingChapters(subject);
+            }
+
+            updateSelectedClassesSummary();
+            updateReorganiseSectionVisibility();
+        }
+
+        function updateReorganiseSectionVisibility() {
+            const section = document.getElementById('reorganiseSection');
+            if (state.selectedClass && state.selectedSubject) {
+                section.classList.remove('hidden');
+            } else {
+                section.classList.add('hidden');
+            }
+        }
+
+        // ========================================================================
+        // MULTI-CLASS SUPPORT
+        // ========================================================================
+
+        let additionalClassCount = 0;
+
+        function addAdditionalClass() {
+            if (!state.selectedClass) {
+                alert('Please select primary class first');
+                return;
+            }
+
+            additionalClassCount++;
+            const container = document.getElementById('additionalClassesContainer');
+            
+            const classBlock = document.createElement('div');
+            classBlock.id = `additionalClass_${additionalClassCount}`;
+            classBlock.style.cssText = 'margin-bottom: 12px; padding: 12px; background: #0f172a; border-radius: 6px; display: flex; gap: 10px; align-items: flex-end;';
+            
+            classBlock.innerHTML = `
+                <div class="field" style="flex: 1; margin: 0;">
+                    <label style="font-size: 12px;">Additional Class ${additionalClassCount}</label>
+                    <select onchange="onAdditionalClassChange(${additionalClassCount})" class="additionalClassSelect" data-index="${additionalClassCount}">
+                        <option value="">Select a class...</option>
+                    </select>
+                </div>
+                <button class="btn btn-ghost btn-small" onclick="removeAdditionalClass(${additionalClassCount})" style="height: 36px;">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+            
+            container.appendChild(classBlock);
+            
+            // Populate dropdown with available classes (not the primary class)
+            const select = classBlock.querySelector('select');
+            state.allClasses.forEach(cls => {
+                if (cls !== state.selectedClass) {  // Don't show primary class
+                    const option = document.createElement('option');
+                    option.value = cls;
+                    option.textContent = cls;
+                    select.appendChild(option);
+                }
+            });
+
+            console.log('✅ Added additional class block', additionalClassCount);
+            updateSelectedClassesSummary();
+        }
+
+        function onAdditionalClassChange(index) {
+            updateSelectedClassesSummary();
+        }
+
+        function removeAdditionalClass(index) {
+            const block = document.getElementById(`additionalClass_${index}`);
+            if (block) {
+                block.remove();
+            }
+            updateSelectedClassesSummary();
+        }
+
+        function updateSelectedClassesSummary() {
+            // Collect all selected classes
+            const classes = [state.selectedClass];
+            
+            // Add additional classes
+            const additionalSelects = document.querySelectorAll('.additionalClassSelect');
+            additionalSelects.forEach(select => {
+                const value = select.value;
+                if (value) {
+                    classes.push(value);
+                }
+            });
+
+            // Store in state
+            state.selectedClasses = classes;
+
+            // Update summary display
+            const summary = document.getElementById('selectedClassesSummary');
+            if (classes.length > 0 && classes[0]) {
+                const classText = classes.join(' + ');
+                summary.innerHTML = `
+                    <strong style="color: #10b981;">
+                        <i class="fas fa-check-circle"></i> 
+                        ${classText}
+                    </strong>
+                    <br>
+                    <small style="color: #94a3b8;">Subject: ${state.selectedSubject || 'Not selected'}</small>
+                `;
+            } else {
+                summary.innerHTML = '<i style="color: #94a3b8;">Select a class above...</i>';
+            }
+
+            console.log('📚 Selected classes:', state.selectedClasses);
+        }
+
+        function updateNextButtonState() {
+            const nextBtn = document.getElementById('nextBtn');
+            if (state.selectedClass && state.selectedSubject) {
+                nextBtn.disabled = false;
+            } else {
+                nextBtn.disabled = true;
+            }
+        }
+
+        async function loadExistingChapters(subject) {
+            try {
+                const response = await fetch(state.scriptUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'getExistingChapters',
+                        subject: subject,
+                        secret: state.secret
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                state.existingChapters = data.chapters || [];
+                console.log('✅ Chapters loaded:', state.existingChapters.length, 'chapters');
+            } catch (err) {
+                console.error('❌ Error loading chapters:', err);
+                // Don't alert - just continue, chapters may be empty for new subject
+                state.existingChapters = [];
+            }
+        }
+
+        // ========================================================================
+        // STEP NAVIGATION
+        // ========================================================================
+
+        function goToStep1() {
+            hideAllSteps();
+            document.getElementById('step1').style.display = 'block';
+            updateStepNumbers(1);
+        }
+
+        function goToStep2() {
+            if (!state.selectedClass || !state.selectedSubject) {
+                alert('Please select class and subject first');
+                return;
+            }
+            hideAllSteps();
+            document.getElementById('step2').style.display = 'block';
+            updateStepNumbers(2);
+            populateChapterDropdown();
+        }
+
+        function skipChapterSelection() {
+            // Skip Step 2 and go to Step 3 (auto-detect from Excel)
+            state.selectedChapter = null;  // Clear any selection
+            document.getElementById('newChapterName').value = '';
+            goToStep3();
+        }
+
+        // ========================================================================
+        // CHAPTER DROPDOWN
+        // ========================================================================
+
+        function populateChapterDropdown() {
+            const dropdown = document.getElementById('chapterDropdown');
+            dropdown.innerHTML = '<option value="">-- Select Existing Chapter or Create New --</option>';
+
+            // Add existing chapters
+            if (state.existingChapters && state.existingChapters.length > 0) {
+                state.existingChapters.forEach(chapter => {
+                    const option = document.createElement('option');
+                    option.value = 'existing:' + chapter.title;
+                    option.textContent = chapter.title + ' (' + chapter.moduleId + ')';
+                    dropdown.appendChild(option);
+                });
+
+                // Add separator
+                const separator = document.createElement('option');
+                separator.disabled = true;
+                separator.textContent = '─────────────';
+                dropdown.appendChild(separator);
+            }
+
+            // Add "Create New" option
+            const createNew = document.createElement('option');
+            createNew.value = 'new';
+            createNew.textContent = '+ Create New Chapter';
+            dropdown.appendChild(createNew);
+
+            console.log('✅ Chapter dropdown populated with', state.existingChapters.length, 'chapters');
+        }
+
+        function onChapterSelected() {
+            const dropdown = document.getElementById('chapterDropdown');
+            const value = dropdown.value;
+            const newChapterField = document.getElementById('newChapterField');
+
+            if (value === 'new') {
+                // Show input field for new chapter
+                newChapterField.classList.remove('hidden');
+                state.selectedChapter = null;
+            } else if (value.startsWith('existing:')) {
+                // Selected existing chapter
+                const chapterName = value.substring(9); // Remove 'existing:' prefix
+                state.selectedChapter = chapterName;
+                newChapterField.classList.add('hidden');
+                document.getElementById('newChapterName').value = '';
+                console.log('✅ Selected chapter:', chapterName);
+            } else {
+                // Nothing selected
+                state.selectedChapter = null;
+                newChapterField.classList.add('hidden');
+                document.getElementById('newChapterName').value = '';
+            }
+        }
+
+        function goToStep3() {
+            // Get chapter name from either selection or new chapter input
+            const dropdown = document.getElementById('chapterDropdown');
+            const value = dropdown.value;
+
+            if (value === 'new') {
+                // User selected "Create New"
+                const newName = document.getElementById('newChapterName').value.trim();
+                if (!newName) {
+                    alert('Please enter a chapter name or select an existing chapter');
+                    return;
+                }
+                state.selectedChapter = newName;
+                console.log('✅ Creating new chapter:', newName);
+            } else if (value.startsWith('existing:')) {
+                // Already handled in onChapterSelected
+                console.log('✅ Using existing chapter:', state.selectedChapter);
+            } else if (value === '') {
+                // No selection - this is OK, will be auto-detected
+                state.selectedChapter = null;
+                console.log('✅ No chapter selected, will auto-detect from Excel');
+            }
+
+            hideAllSteps();
+            document.getElementById('step3').style.display = 'block';
+            updateStepNumbers(3);
+            const pl = document.getElementById('paperLabel');
+            if (pl && !pl.value.trim()) pl.value = state.selectedSubject || '';
+        }
+
+        // ========================================================================
+        // TAB SWITCHING
+        // ========================================================================
+
+        function hideAllSteps() {
+            document.getElementById('step1').style.display = 'none';
+            document.getElementById('step2').style.display = 'none';
+            document.getElementById('step3').style.display = 'none';
+        }
+
+        function updateStepNumbers(activeStep) {
+            ['step1', 'step2', 'step3'].forEach((id, i) => {
+                const step = document.getElementById(id);
+                if (i + 1 <= activeStep) {
+                    step.classList.add('active');
+                } else {
+                    step.classList.remove('active');
+                }
+            });
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+
+            document.getElementById('tab-' + tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // ========================================================================
+        // MANUAL QUESTION ENTRY
+        // ========================================================================
+
+        function updateQuestionForm() {
+            const type = document.getElementById('qType').value;
+            if (type === 'MCQ') {
+                document.getElementById('mcqForm').classList.remove('hidden');
+                document.getElementById('matchForm').classList.add('hidden');
+            } else {
+                document.getElementById('mcqForm').classList.add('hidden');
+                document.getElementById('matchForm').classList.remove('hidden');
+                initMatchPairs();
+            }
+        }
+
+        function getCheckedMcqCorrectLetters() {
+            return Array.from(document.querySelectorAll('.mcqCorrectChk:checked')).map(el => el.value);
+        }
+
+        function addMCQ() {
+            const question = document.getElementById('mcqQ').value.trim();
+            const optA = document.getElementById('mcqA').value.trim();
+            const optB = document.getElementById('mcqB').value.trim();
+            const optC = document.getElementById('mcqC').value.trim();
+            const optD = document.getElementById('mcqD').value.trim();
+            const correctLetters = getCheckedMcqCorrectLetters();
+            const explanation = document.getElementById('mcqExpl').value.trim();
+
+            if (!question || !optA || !optB || !optC || !optD) {
+                alert('Fill in all required fields');
+                return;
+            }
+
+            if (correctLetters.length === 0) {
+                alert('Check at least one correct answer');
+                return;
+            }
+
+            // A single checked letter ("A") is a normal single-answer MCQ.
+            // Two or more ("A,C") makes it a multi-select MCQ — the student
+            // has to pick every correct option to be marked correct.
+            const q = {
+                type: 'MCQ',
+                moduleTitle: state.selectedChapter || document.getElementById('manualChapterTitle').value || 'Untitled Chapter',
+                question,
+                optionA: optA,
+                optionB: optB,
+                optionC: optC,
+                optionD: optD,
+                correctAnswer: correctLetters.join(','),
+                explanation
+            };
+
+            state.questions.push(q);
+            showQuestions();
+
+            // Clear form
+            document.getElementById('mcqQ').value = '';
+            document.getElementById('mcqA').value = '';
+            document.getElementById('mcqB').value = '';
+            document.getElementById('mcqC').value = '';
+            document.getElementById('mcqD').value = '';
+            document.getElementById('mcqExpl').value = '';
+            document.querySelectorAll('.mcqCorrectChk').forEach(el => { el.checked = false; });
+        }
+
+        function initMatchPairs() {
+            const container = document.getElementById('matchPairsContainer');
+            container.innerHTML = '';
+            matchPairCount = 2;
+
+            for (let i = 1; i <= 2; i++) {
+                const pairDiv = document.createElement('div');
+                pairDiv.className = 'grid2';
+                pairDiv.innerHTML = `
+                    <div class="field">
+                        <label>Left ${i}</label>
+                        <input type="text" id="ml${i}" placeholder="Left side">
+                    </div>
+                    <div class="field">
+                        <label>Right ${i}</label>
+                        <input type="text" id="mr${i}" placeholder="Right side">
+                    </div>
+                `;
+                container.appendChild(pairDiv);
+            }
+        }
+
+        function addMatchPair() {
+            matchPairCount++;
+            if (matchPairCount > 5) {
+                alert('Maximum 5 pairs');
+                matchPairCount--;
+                return;
+            }
+
+            const container = document.getElementById('matchPairsContainer');
+            const pairDiv = document.createElement('div');
+            pairDiv.className = 'grid2';
+            pairDiv.innerHTML = `
+                <div class="field">
+                    <label>Left ${matchPairCount}</label>
+                    <input type="text" id="ml${matchPairCount}" placeholder="Left side">
+                </div>
+                <div class="field">
+                    <label>Right ${matchPairCount}</label>
+                    <input type="text" id="mr${matchPairCount}" placeholder="Right side">
+                </div>
+            `;
+            container.appendChild(pairDiv);
+        }
+
+        function addMatch() {
+            const question = document.getElementById('matchQ').value.trim();
+            const explanation = document.getElementById('matchExpl').value.trim();
+
+            if (!question) {
+                alert('Enter a question');
+                return;
+            }
+
+            let pairs = [];
+            for (let i = 1; i <= matchPairCount; i++) {
+                const left = document.getElementById(`ml${i}`).value.trim();
+                const right = document.getElementById(`mr${i}`).value.trim();
+                if (left && right) {
+                    pairs.push({ left, right });
+                }
+            }
+
+            if (pairs.length < 2) {
+                alert('Add at least 2 matching pairs');
+                return;
+            }
+
+            const q = {
+                type: 'MatchTheFollowing',
+                moduleTitle: state.selectedChapter || document.getElementById('manualChapterTitle').value || 'Untitled Chapter',
+                question,
+                pairs,
+                explanation
+            };
+
+            state.questions.push(q);
+            showQuestions();
+
+            // Clear form
+            document.getElementById('matchQ').value = '';
+            document.getElementById('matchExpl').value = '';
+            initMatchPairs();
+        }
+
+        function showQuestions() {
+            const list = document.getElementById('qList');
+            const count = document.getElementById('questionCount');
+            count.textContent = state.questions.length;
+
+            list.innerHTML = state.questions.map((q, i) => {
+                const isMulti = q.type === 'MCQ' && (q.correctAnswer || '').split(',').filter(Boolean).length > 1;
+                const typeLabel = q.type === 'MCQ' ? (isMulti ? 'MCQ · MULTI' : 'MCQ') : q.type === 'FillInTheBlanks' ? 'FILL' : 'MATCH';
+                const correctLine = q.type === 'MCQ'
+                    ? `<br><small style="color: #94a3b8;">Correct: ${q.correctAnswer}</small>`
+                    : '';
+                return `
+                <div class="question-card ${q.type === 'MCQ' ? 'mcq' : 'match'}">
+                    <div class="question-info">
+                        <span class="question-type ${q.type === 'MCQ' ? 'mcq' : 'match'}">
+                            ${typeLabel}
+                        </span>
+                        <strong>${q.question.substring(0, 50)}...</strong>
+                        <br><small style="color: #94a3b8;">Module: ${q.moduleTitle}</small>
+                        ${correctLine}
+                    </div>
+                    <button class="btn btn-ghost btn-small" onclick="removeQuestion(${i})">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            }).join('');
+
+            // Update submission summary
+            if (state.questions.length > 0) {
+                const selectedClasses = (state.selectedClasses && state.selectedClasses.length > 0) 
+                    ? state.selectedClasses 
+                    : [state.selectedClass];
+                
+                document.getElementById('summaryClasses').textContent = selectedClasses.join(' + ');
+                document.getElementById('summarySubject').textContent = state.selectedSubject || 'Not selected';
+                document.getElementById('summaryQCount').textContent = state.questions.length;
+                document.getElementById('submissionSummary').style.display = 'block';
+                document.getElementById('submitBtn').disabled = false;
+            } else {
+                document.getElementById('submissionSummary').style.display = 'none';
+                document.getElementById('submitBtn').disabled = true;
+            }
+        }
+
+        function removeQuestion(index) {
+            state.questions.splice(index, 1);
+            showQuestions();
+        }
+
+        // ========================================================================
+        // EXCEL UPLOAD
+        // ========================================================================
+
+        async function handleExcelUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Wait for XLSX library to be available
+            let retries = 10;
+            while (typeof XLSX === 'undefined' && retries > 0) {
+                await new Promise(resolve => setTimeout(resolve, 300));
+                retries--;
+            }
+
+            if (typeof XLSX === 'undefined') {
+                document.getElementById('excelPreview').innerHTML = `
+                    <div class="alert err">
+                        <i class="fas fa-circle-exclamation"></i>
+                        <strong>Excel library failed to load.</strong>
+                        <p style="margin-top: 10px;">
+                            Try these solutions:
+                            <ul style="margin-left: 20px; margin-top: 10px;">
+                                <li><strong>Refresh the page</strong> (F5) and try again</li>
+                                <li>Check your <strong>internet connection</strong></li>
+                                <li>Try a different browser</li>
+                                <li>Check browser console (F12) for errors</li>
+                            </ul>
+                        </p>
+                    </div>
+                `;
+                document.getElementById('excelFile').value = '';
+                return;
+            }
+
+            const progress = document.getElementById('excelProgress');
+            progress.classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const workbook = XLSX.read(e.target.result, { type: 'array' });
+                    let allData = [];
+
+                    // Read the "Questions" sheet (v4.0 single sheet format)
+                    for (const sheetName of workbook.SheetNames) {
+                        if (sheetName.toLowerCase().includes('instruction')) {
+                            continue;  // Skip instructions
+                        }
+
+                        const worksheet = workbook.Sheets[sheetName];
+                        const sheetData = XLSX.utils.sheet_to_json(worksheet);
+
+                        // Filter out empty rows
+                        for (let row of sheetData) {
+                            if (row && Object.keys(row).length > 0) {
+                                allData.push(row);
+                            }
+                        }
+                    }
+
+                    excelData = allData;
+
+                    // Show progress
+                    const total = allData.length;
+                    for (let i = 0; i <= 100; i += 10) {
+                        setTimeout(() => {
+                            document.getElementById('progressPercent').textContent = i;
+                            document.getElementById('progressFill').style.width = i + '%';
+                            if (i === 100) {
+                                if (total === 0) {
+                                    document.getElementById('progressStatus').innerHTML = `
+                                        <div class="status-message warning">
+                                            <i class="fas fa-exclamation-circle"></i> No questions found. Make sure file has data.
+                                        </div>
+                                    `;
+                                } else {
+                                    document.getElementById('progressStatus').innerHTML = `
+                                        <div class="status-message success">
+                                            <i class="fas fa-check-circle"></i> File processed: ${total} questions found
+                                        </div>
+                                    `;
+                                }
+                                showExcelPreview(allData);
+                            }
+                        }, i * 2);
+                    }
+                } catch (err) {
+                    document.getElementById('excelPreview').innerHTML = `
+                        <div class="alert err">
+                            <i class="fas fa-circle-exclamation"></i>
+                            Error reading file: ${err.message}
+                        </div>
+                    `;
+                    progress.classList.add('hidden');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function showExcelPreview(data) {
+            if (data.length === 0) return;
+
+            const preview = document.getElementById('excelPreview');
+            preview.innerHTML = `
+                <div class="alert ok">
+                    <i class="fas fa-circle-check"></i>
+                    <strong>${data.length} questions ready to upload</strong>
+                </div>
+            `;
+
+            const thead = document.getElementById('excelTableHead');
+            const tbody = document.getElementById('excelTableBody');
+
+            const allHeaders = Object.keys(data[0]);
+            const headers = allHeaders.filter(h => !h.startsWith('__'));
+
+            thead.innerHTML = headers.map(h => `<th style="padding: 8px; text-align: left; border-bottom: 1px solid #334155;">${h}</th>`).join('');
+
+            tbody.innerHTML = data.slice(0, 10).map(row => `
+                <tr>
+                    ${headers.map(h => `<td style="padding: 8px; border-bottom: 1px solid #334155;">${row[h] || '—'}</td>`).join('')}
+                </tr>
+            `).join('');
+
+            if (data.length > 10) {
+                tbody.innerHTML += `<tr><td colspan="${headers.length}" style="text-align: center; color: #8b97ad; padding: 8px;">... and ${data.length - 10} more rows</td></tr>`;
+            }
+
+            document.getElementById('excelTableContainer').classList.remove('hidden');
+            document.getElementById('excelButtons').classList.remove('hidden');
+            document.getElementById('excelProgress').classList.add('hidden');
+        }
+
+        function clearExcelPreview() {
+            document.getElementById('excelFile').value = '';
+            // Note: Don't clear excelPreview - keep it visible for reference
+            // document.getElementById('excelPreview').innerHTML = '';
+            document.getElementById('excelTableContainer').classList.add('hidden');
+            document.getElementById('excelButtons').classList.add('hidden');
+            // Note: Don't clear excelData - in case user wants to retry
+            // excelData = [];
+        }
+
+        // ========================================================================
+        // PROCESSING STATE
+        // ========================================================================
+        
+        let isProcessingExcel = false;
+        let isSubmitting = false;
+
+        async function confirmExcelUpload() {
+            if (isProcessingExcel) {
+                console.log('⏳ Already processing, please wait...');
+                return;
+            }
+            
+            isProcessingExcel = true;
+            
+            const progressStatus = document.getElementById('progressStatus');
+            progressStatus.innerHTML = '';
+
+            if (excelData.length === 0) {
+                alert('Upload a file first');
+                return;
+            }
+
+            try {
+                console.log('📤 Starting Excel upload processing...', excelData.length, 'rows');
+                document.getElementById('excelProgress').classList.remove('hidden');
+                
+                // Clear previous questions for fresh import
+                const initialCount = state.questions.length;
+                
+                // Process each row
+                let processedCount = 0;
+                let validCount = 0;
+                let invalidCount = 0;
+
+                for (let i = 0; i < excelData.length; i++) {
+                    const row = excelData[i];
+                    const percent = Math.round((i / excelData.length) * 100);
+
+                    document.getElementById('progressPercent').textContent = percent;
+                    document.getElementById('progressFill').style.width = percent + '%';
+                    document.getElementById('progressStatus').innerHTML = `
+                        <div class="status-message">
+                            <i class="fas fa-spinner"></i> Processing ${i + 1} of ${excelData.length}...
+                        </div>
+                    `;
+
+                    processedCount++;
+                    
+                    // Validate row has required fields
+                    if (!row || Object.keys(row).length === 0) {
+                        console.log('⚠️ Row', i + 1, 'is empty');
+                        continue;
+                    }
+
+                    // Determine question type from "Question Type" column
+                    let qType = row['Question Type'] || 'MCQ';
+                    qType = qType.toUpperCase().trim();
+
+                    console.log('📝 Row', i + 1, '- Type:', qType, 'Title:', row['Module Title']);
+                    if (qType.replace(/[\s_-]/g, '').startsWith('FILL')) {
+                        const fq = (row['Question'] || '').toString().trim();
+                        const fa = (row['Correct Answer'] || row['Correct Option'] || '').toString().trim();
+                        if (fq && fa) {
+                            state.questions.push({ type: 'FillInTheBlanks', moduleTitle: (row['Module Title'] || state.selectedChapter || 'Untitled').toString().trim(), question: fq,
+                                optionA: (row['Option A'] || '').toString().trim(), optionB: (row['Option B'] || '').toString().trim(), optionC: (row['Option C'] || '').toString().trim(), optionD: (row['Option D'] || '').toString().trim(),
+                                correctAnswer: fa, explanation: (row['Explanation'] || '').toString().trim(), teaching: (row['Teaching Notes'] || row['Teaching'] || '').toString().trim() });
+                            validCount++;
+                        } else { invalidCount++; progressStatus.innerHTML += `<div class="status-message warning">Row ${i + 1}: Fill in the Blanks needs Question and Correct Answer</div>`; }
+                        continue;
+                    }
+
+                    if (qType.includes('MCQ') || qType.includes('MULTIPLE')) {
+                        // MCQ Question
+                        const question = (row['Question'] || '').toString().trim();
+                        const optA = (row['Option A'] || row['A'] || '').toString().trim();
+                        const optB = (row['Option B'] || row['B'] || '').toString().trim();
+                        const optC = (row['Option C'] || row['C'] || '').toString().trim();
+                        const optD = (row['Option D'] || row['D'] || '').toString().trim();
+
+                        if (question && optA && optB && optC && optD) {
+                            const q = {
+                                type: 'MCQ',
+                                moduleTitle: (row['Module Title'] || state.selectedChapter || 'Untitled').toString().trim(),
+                                question: question,
+                                optionA: optA,
+                                optionB: optB,
+                                optionC: optC,
+                                optionD: optD,
+                                correctAnswer: (row['Correct Answer'] || row['Correct Option'] || 'A').toString().toUpperCase(),
+                                explanation: (row['Explanation'] || '').toString().trim(),
+                                teaching: (row['Teaching Notes'] || row['Teaching'] || '').toString().trim()
+                            };
+                            
+                            state.questions.push(q);
+                            validCount++;
+                            console.log('✅ Row', i + 1, 'MCQ added');
+                        } else {
+                            invalidCount++;
+                            const missing = [];
+                            if (!question) missing.push('Question');
+                            if (!optA) missing.push('Option A');
+                            if (!optB) missing.push('Option B');
+                            if (!optC) missing.push('Option C');
+                            if (!optD) missing.push('Option D');
+                            
+                            progressStatus.innerHTML += `
+                                <div class="status-message warning">
+                                    <i class="fas fa-exclamation-circle"></i> Row ${i + 1}: Missing ${missing.join(', ')}
+                                </div>
+                            `;
+                            console.log('⚠️ Row', i + 1, 'MCQ invalid - missing:', missing.join(', '));
+                        }
+                    } else if (qType.includes('MATCH')) {
+                        // Match Question
+                        const question = (row['Question'] || '').toString().trim();
+                        let pairs = [];
+                        
+                        for (let j = 1; j <= 10; j++) {
+                            const left = (row[`Left ${j}`] || '').toString().trim();
+                            const right = (row[`Right ${j}`] || '').toString().trim();
+                            if (left && right) {
+                                pairs.push({ left, right });
+                            }
+                        }
+
+                        if (question && pairs.length >= 2) {
+                            const q = {
+                                type: 'MatchTheFollowing',
+                                moduleTitle: (row['Module Title'] || state.selectedChapter || 'Untitled').toString().trim(),
+                                question: question,
+                                pairs: pairs,
+                                explanation: (row['Explanation'] || '').toString().trim(),
+                                teaching: (row['Teaching Notes'] || row['Teaching'] || '').toString().trim()
+                            };
+                            
+                            state.questions.push(q);
+                            validCount++;
+                            console.log('✅ Row', i + 1, 'Match added with', pairs.length, 'pairs');
+                        } else {
+                            invalidCount++;
+                            const issues = [];
+                            if (!question) issues.push('Question');
+                            if (pairs.length < 2) issues.push(`Only ${pairs.length} pairs (need min 2)`);
+                            
+                            progressStatus.innerHTML += `
+                                <div class="status-message warning">
+                                    <i class="fas fa-exclamation-circle"></i> Row ${i + 1}: ${issues.join(' - ')}
+                                </div>
+                            `;
+                            console.log('⚠️ Row', i + 1, 'Match invalid:', issues.join(' - '));
+                        }
+                    } else {
+                        invalidCount++;
+                        progressStatus.innerHTML += `
+                            <div class="status-message warning">
+                                <i class="fas fa-exclamation-circle"></i> Row ${i + 1}: Unknown question type "${qType}"
+                            </div>
+                        `;
+                        console.log('⚠️ Row', i + 1, 'Unknown type:', qType);
+                    }
+
+                    await new Promise(resolve => setTimeout(resolve, 50));
+                }
+
+                // Final status
+                document.getElementById('progressPercent').textContent = '100';
+                document.getElementById('progressFill').style.width = '100%';
+                
+                const newCount = state.questions.length - initialCount;
+                console.log('✅ Excel import complete:', newCount, 'new questions added, Total:', state.questions.length);
+
+                if (newCount > 0) {
+                    progressStatus.innerHTML = `
+                        <div class="alert ok">
+                            <i class="fas fa-check-circle"></i> 
+                            <strong>Success!</strong> ${newCount} questions added from Excel
+                            <br><small style="color: #94a3b8; margin-top: 8px;">
+                                ${validCount} valid questions loaded, ${invalidCount} skipped due to errors
+                            </small>
+                        </div>
+                    `;
+                    
+                    // Don't clear Excel UI - let user see what was loaded
+                    // clearExcelPreview();
+                    showQuestions();
+                    document.getElementById('submitBtn').disabled = false;
+                    
+                    // Hide the upload buttons and show submit button
+                    document.getElementById('excelButtons').classList.add('hidden');
+                } else {
+                    progressStatus.innerHTML = `
+                        <div class="alert err">
+                            <i class="fas fa-circle-exclamation"></i> 
+                            <strong>No valid questions found!</strong>
+                            <br><small>Check that all required columns exist and data is complete</small>
+                        </div>
+                    `;
+                    console.error('❌ No valid questions loaded from Excel');
+                }
+
+            } catch (err) {
+                console.error('❌ Error in confirmExcelUpload:', err);
+                console.error('Stack:', err.stack);
+                document.getElementById('progressStatus').innerHTML = `
+                    <div class="alert err">
+                        <i class="fas fa-circle-exclamation"></i>
+                        <strong>Error Processing File:</strong> ${err.message}
+                        <p style="margin-top: 10px; font-size: 12px;">
+                            Check console (F12) for details. Make sure:
+                            <ul style="margin-left: 20px;">
+                                <li>File is valid Excel (.xlsx)</li>
+                                <li>Column headers match template</li>
+                                <li>All required fields are filled</li>
+                            </ul>
+                        </p>
+                    </div>
+                `;
+            } finally {
+                isProcessingExcel = false;
+            }
+        }
+
+        async function downloadTemplate() {
+            if (state.area === 'paper') return downloadPaperTemplate();
+            return downloadBankTemplate();
+        }
+
+        async function downloadBankTemplate() {
+            try {
+                // Wait for XLSX library to be available
+                let retries = 10;
+                while (typeof XLSX === 'undefined' && retries > 0) {
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    retries--;
+                }
+
+                if (typeof XLSX === 'undefined') {
+                    alert('Excel library failed to load.\n\nTry:\n1. Refresh the page (F5)\n2. Check internet connection\n3. Try a different browser');
+                    return;
+                }
+
+                // Create workbook
+                const wb = XLSX.utils.book_new();
+
+                // Create instructions sheet
+                const instructionsData = [
+                    ['SUBJECT CONTENT UPLOADER - v4.0 (SINGLE SHEET)'],
+                    [''],
+                    ['WHAT\'S NEW IN v4.0'],
+                    [''],
+                    ['1. SINGLE SHEET UPLOAD', 'Use ONE sheet with both MCQ and Match questions'],
+                    ['2. CHAPTER SELECTION', 'System automatically detects chapters from "Module Title" column'],
+                    ['3. FLEXIBLE COLUMNS', 'Works with various column names and positions'],
+                    ['4. SEQUENTIAL NUMBERING', 'Questions auto-number within chapters'],
+                    [''],
+                    ['HOW TO USE'],
+                    [''],
+                    ['1. Column: Question Type', 'Enter MCQ, MatchTheFollowing or FillInTheBlanks (no spaces)'],
+                    ['2. Column: Module Title', 'Name of the chapter/section (required)'],
+                    ['3. MCQ Questions', 'Fill: Question, Option A/B/C/D, Correct Answer'],
+                    ['4. Match Questions', 'Fill: Question, Left 1, Right 1, Left 2, Right 2, etc.'],
+            ['4b. Fill in the Blanks', 'Fill: Question and Correct Answer (the word, or a letter A-D). Option A-D are optional; leave them empty for typed answers'],
+                    ['5. Optional Columns', 'Chapter Description, Subtopics, Teaching Notes, Explanation'],
+                    [''],
+                    ['MULTI-SELECT MCQs (new)'],
+                    [''],
+                    ['• One correct answer', 'Correct Answer = a single letter, e.g. "C"'],
+                    ['• More than one correct answer', 'Correct Answer = comma-separated letters, e.g. "A,C" — the student must pick every one of these options to be marked correct'],
+                    [''],
+                    ['IMPORTANT NOTES'],
+                    [''],
+                    ['• System auto-detects if chapter exists', '→ reuses it, else creates new one'],
+                    ['• Step numbers auto-increment', '→ continues from last step in chapter'],
+                    ['• Leave Module ID blank', '→ auto-generated by system'],
+                    ['• All text fields should be TEXT format', '→ not numbers']
+                ];
+
+                const instructionsSheet = XLSX.utils.aoa_to_sheet(instructionsData);
+                instructionsSheet['!cols'] = [{wch: 45}, {wch: 50}];
+                XLSX.utils.book_append_sheet(wb, instructionsSheet, 'Instructions');
+
+                // Create Questions sheet
+                const questionsData = [
+                    ['Question Type*', 'Module Title*', 'Question*', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Answer', 'Left 1', 'Right 1', 'Left 2', 'Right 2', 'Left 3', 'Right 3', 'Left 4', 'Right 4', 'Left 5', 'Right 5', 'Chapter Description', 'Subtopics', 'Teaching Notes', 'Explanation', 'Module ID', 'Step Number'],
+                    ['MCQ', 'Percentage', 'What is 25% of 100?', '10', '20', '25', '30', 'C', '', '', '', '', '', '', '', '', '', '', 'Understand percentage as parts per hundred', 'Fractions, Decimals', 'Step 1: 25% means 25 out of 100', '25% of 100 equals 25', '', ''],
+                    ['MCQ', 'Percentage', 'Which of these are multiples of 5? (select all that apply)', '10', '12', '25', '30', 'A,C,D', '', '', '', '', '', '', '', '', '', '', 'Understand percentage as parts per hundred', 'Fractions, Decimals', 'Step 2: multiples of 5 end in 0 or 5', '10, 25 and 30 are all multiples of 5', '', ''],
+                    ['MatchTheFollowing', 'Parts of Speech', 'Match words with parts', '', '', '', '', '', 'Happy', 'Adjective', 'Run', 'Verb', 'The', 'Article', '', '', '', '', 'Word classification', 'Nouns, Verbs, Adjectives', 'Review word functions', 'Different word types', '', '']
+                ];
+
+                const questionsSheet = XLSX.utils.aoa_to_sheet(questionsData);
+                questionsSheet['!cols'] = Array(questionsData[0].length).fill({wch: 15});
+                XLSX.utils.book_append_sheet(wb, questionsSheet, 'Questions');
+
+                // Download
+                XLSX.writeFile(wb, 'Question_Upload_Template_V4.xlsx');
+                console.log('✅ Template downloaded successfully');
+            } catch (err) {
+                console.error('❌ Error downloading template:', err);
+                alert('Error downloading template: ' + err.message + '\n\nTry refreshing the page and try again.');
+            }
+        }
+
+
+        // ========================================================================
+        // UNIVERSAL UPLOADER: AREAS (Question Bank / Question Papers / Online Quizzes)
+        // ========================================================================
+
+        const AREAS = {
+            bank: {
+                name: 'Question Bank', where: 'Students portal → Question Bank',
+                hint: 'Questions go into the chosen class and subject sheet (Learning Modules / Learning Steps). Every question type works: MCQ, Match the Following, Fill in the Blanks.',
+                title: 'Upload Questions to the Question Bank',
+                info: '<strong>Question Bank:</strong> one sheet with a "Question Type" column (MCQ, MatchTheFollowing, FillInTheBlanks). Chapters are detected from the "Module Title" column: an existing chapter is reused, a new one is created.',
+                excel: 'Upload one "Questions" sheet. Include Module Title, Question, Options or Pairs and the Correct Answer.',
+                tmpl: 'Prepare Question Bank questions in the standard single-sheet format (Question Type, Module Title, Question, options or pairs, Correct Answer).'
+            },
+            paper: {
+                name: 'Question Papers', where: 'Students portal → Question Papers',
+                hint: 'Questions go into the same subject sheet, each chapter is added to the <b>Papers</b> list, and the chapter is <b>hidden from the Question Bank</b>, so students see it only as a paper. Fill in the Blanks is the usual type.',
+                title: 'Upload Questions as Question Papers',
+                info: '<strong>Question Papers:</strong> each "Module Title" becomes one paper that students see only under Question Papers (not in the Question Bank). For Fill in the Blanks give the Question (with the blank) and the Correct Answer (the word, or a letter A-D when options are given). MCQ and Match also work.',
+                excel: 'Upload one "Questions" sheet. Each Module Title becomes one paper; the Papers list is updated automatically.',
+                tmpl: 'The Question Papers template is led by Fill in the Blanks examples, in the same single-sheet format.'
+            },
+            quiz: {
+                name: 'Online Quizzes', where: 'Parents portal → Online Quizzes',
+                hint: 'Quizzes do not use class or subject. One workbook, one tab per quiz.',
+                title: '', info: '', excel: '', tmpl: ''
+            }
+        };
+
+        function chooseArea(a) {
+            if (!AREAS[a]) a = 'bank';
+            state.area = a;
+            localStorage.setItem('scm.area', a);
+            applyArea();
+        }
+
+        function applyArea() {
+            const a = AREAS[state.area] ? state.area : 'bank';
+            state.area = a;
+            document.body.dataset.area = a;
+            document.querySelectorAll('.area-tile').forEach(t => t.classList.toggle('on', t.dataset.area === a));
+            const A = AREAS[a];
+            const hint = document.getElementById('areaHint');
+            if (hint) hint.innerHTML = '<b>' + A.name + '</b> · ' + A.where + '. ' + A.hint;
+            const set = (id, html) => { const el = document.getElementById(id); if (el && html) el.innerHTML = html; };
+            set('step3Title', A.title);
+            set('step3Info', A.info);
+            const po = document.getElementById('paperOptions');
+            if (po) po.style.display = a === 'paper' ? 'flex' : 'none';
+            const dl = document.querySelector('#tab-download p');
+            if (dl && A.tmpl) dl.textContent = A.tmpl;
+            const ex = document.querySelector('#tab-excel .alert div');
+            if (ex && A.excel) ex.innerHTML = '<strong>' + A.name + ':</strong> ' + A.excel;
+            if (a === 'quiz' && typeof renderQuizNote === 'function') renderQuizNote();
+        }
+
+        function classNumberOf(c) {
+            const m = String(c).match(/\d+[A-Za-z]?/);
+            return m ? m[0] : String(c).trim();
+        }
+
+        // Adds the chapters just uploaded to the Papers list (one Papers row per chapter)
+        async function registerPapersForClass(classLevel, modules) {
+            const label = (document.getElementById('paperLabel').value || state.selectedSubject || '').trim();
+            const papers = modules.map(m => ({
+                set: classNumberOf(classLevel) + ' \u00b7 ' + label + ' \u00b7 ' + m.title,
+                moduleId: m.moduleId
+            }));
+            const response = await fetch(state.scriptUrl, {
+                method: 'POST',
+                body: JSON.stringify({ action: 'registerPapers', class: classLevel, subject: state.selectedSubject, papers: papers, secret: state.secret })
+            });
+            if (!response.ok) throw new Error('Questions were uploaded, but adding the papers failed: HTTP ' + response.status);
+            const data = await response.json();
+            if (data.error) throw new Error('Questions were uploaded, but adding the papers failed: ' + data.error);
+            return data;
+        }
+
+        // ========================================================================
+        // QUESTION PAPERS TEMPLATE
+        // ========================================================================
+
+        async function downloadPaperTemplate() {
+            try {
+                let retries = 10;
+                while (typeof XLSX === 'undefined' && retries > 0) { await new Promise(r => setTimeout(r, 300)); retries--; }
+                if (typeof XLSX === 'undefined') { alert('Excel library failed to load. Refresh the page (F5) and try again.'); return; }
+                const wb = XLSX.utils.book_new();
+                const instructions = [
+                    ['QUESTION PAPERS UPLOAD TEMPLATE'],
+                    [''],
+                    ['Each "Module Title" becomes ONE paper in the Students portal (Question Papers).'],
+                    [''],
+                    ['1. Question Type', 'FillInTheBlanks (usual for papers), MCQ or MatchTheFollowing (no spaces)'],
+                    ['2. Module Title', 'The paper / chapter name, e.g. Common Nouns (required)'],
+                    ['3. Fill in the Blanks', 'Question = the sentence with a blank; Correct Answer = the word the student types. Leave Option A-D empty.'],
+                    ['   Fill in the Blanks with choices', 'Fill Option A-D and put the letter in Correct Answer (A-D)'],
+                    ['4. MCQ', 'Question, Option A-D, Correct Answer (A, or A,C for several correct options)'],
+                    ['5. Match', 'Question, Left 1 / Right 1, Left 2 / Right 2 ... (up to 10 pairs)'],
+                    ['6. Optional', 'Chapter Description, Subtopics, Teaching Notes, Explanation (shown to the teacher when marking)'],
+                    ['7. Leave blank', 'Module ID and Step Number (filled in by the system)']
+                ];
+                const ws0 = XLSX.utils.aoa_to_sheet(instructions);
+                ws0['!cols'] = [{ wch: 36 }, { wch: 90 }];
+                XLSX.utils.book_append_sheet(wb, ws0, 'Instructions');
+                const H = ['Question Type*', 'Module Title*', 'Question*', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Answer',
+                           'Left 1', 'Right 1', 'Left 2', 'Right 2', 'Left 3', 'Right 3', 'Left 4', 'Right 4', 'Left 5', 'Right 5',
+                           'Chapter Description', 'Subtopics', 'Teaching Notes', 'Explanation', 'Module ID', 'Step Number'];
+                const row = (o) => H.map(h => o[h.replace('*', '')] || '');
+                const rows = [
+                    row({ 'Question Type': 'FillInTheBlanks', 'Module Title': 'Common Nouns', 'Question': 'A ____ is a name of any person, place or thing.', 'Correct Answer': 'common noun', 'Chapter Description': 'Nouns that name general people, places and things', 'Explanation': 'A common noun names any one of a kind.' }),
+                    row({ 'Question Type': 'FillInTheBlanks', 'Module Title': 'Common Nouns', 'Question': 'The word "city" is a ____ noun.', 'Option A': 'common', 'Option B': 'proper', 'Option C': 'collective', 'Option D': 'abstract', 'Correct Answer': 'A', 'Explanation': 'City is a general place, so it is common.' }),
+                    row({ 'Question Type': 'MCQ', 'Module Title': 'Common Nouns', 'Question': 'Which of these is a common noun?', 'Option A': 'Delhi', 'Option B': 'teacher', 'Option C': 'Ganga', 'Option D': 'Monday', 'Correct Answer': 'B', 'Explanation': 'Teacher is a general name.' }),
+                    row({ 'Question Type': 'MatchTheFollowing', 'Module Title': 'Common Nouns', 'Question': 'Match the noun with its kind', 'Left 1': 'dog', 'Right 1': 'animal', 'Left 2': 'table', 'Right 2': 'thing', 'Left 3': 'teacher', 'Right 3': 'person' })
+                ];
+                const ws = XLSX.utils.aoa_to_sheet([H, ...rows]);
+                ws['!cols'] = H.map((h, i) => ({ wch: i === 2 ? 50 : 16 }));
+                XLSX.utils.book_append_sheet(wb, ws, 'Questions');
+                XLSX.writeFile(wb, 'Question_Papers_Upload_Template.xlsx');
+            } catch (err) {
+                alert('Error downloading template: ' + err.message);
+            }
+        }
+
+        // ========================================================================
+        // ONLINE QUIZZES (workbook: one tab per quiz)
+        // ========================================================================
+
+        let quizItems = [];
+        let quizImporting = false;
+
+        const QUIZ_ID_RE = /^[A-Za-z0-9]{3,12}$/;      // same rules as the Parents portal uploader
+        const HOST_CODE_RE = /^[A-Za-z0-9]{4,10}$/;
+
+        function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+        function quizSlug(name, i) {
+            let c = String(name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!c) c = 'QUIZ' + (i + 1);
+            if (c.length < 3) c = (c + 'XXX').slice(0, 3);
+            return c.slice(0, 12);
+        }
+        function quizDedupe(code, used) {
+            if (!used.has(code)) return code;
+            const base = code.length > 10 ? code.slice(0, 10) : code;
+            let n = 2, c = base + n;
+            while (used.has(c)) { n++; c = base + n; }
+            return c;
+        }
+        function quizHostCode() {
+            const ch = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let o = '';
+            for (let i = 0; i < 6; i++) o += ch[Math.floor(Math.random() * ch.length)];
+            return o;
+        }
+
+        // ---- the same header matching and row checks as the Parents portal (lib/quizQuestionSheet.js) ----
+        const QZ_ALIASES = {
+            questionText: ['question text', 'question', 'q text'],
+            optionA: ['option a', 'a', 'option 1'], optionB: ['option b', 'b', 'option 2'],
+            optionC: ['option c', 'c', 'option 3'], optionD: ['option d', 'd', 'option 4'],
+            correctAnswer: ['correct answer', 'correct', 'answer'],
+            explanation: ['explanation', 'why', 'rationale'],
+            timeLimitSec: ['time limit (sec)', 'time limit', 'time limit sec', 'seconds'],
+            points: ['points', 'point value'],
+            mediaUrl: ['media url', 'image url', 'media'],
+            qNum: ['q num', 'question number', 'q#', 'no', '#']
+        };
+        const QZ_REQUIRED = ['questionText', 'optionA', 'optionB', 'correctAnswer'];
+        const qzHeader = (h) => String(h || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+        function parseQuizSheet(ws) {
+            const raw = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (!raw.length) return { rows: [], problems: ['This sheet has no data rows below the header.'] };
+            const map = {}; const heads = Object.keys(raw[0]);
+            Object.entries(QZ_ALIASES).forEach(([f, al]) => { const m = heads.find(h => al.includes(qzHeader(h))); if (m) map[f] = m; });
+            const missing = QZ_REQUIRED.filter(f => !map[f]);
+            if (missing.length) return { rows: [], problems: ["Couldn't find a column for: " + missing.join(', ') + '. Check the header row matches the template.'] };
+            const str = (r, f) => (map[f] ? String(r[map[f]] || '').trim() : '');
+            let rows = raw.map(r => ({
+                qNum: map.qNum ? Number(r[map.qNum]) || null : null,
+                questionText: str(r, 'questionText'), optionA: str(r, 'optionA'), optionB: str(r, 'optionB'),
+                optionC: str(r, 'optionC'), optionD: str(r, 'optionD'), correctAnswer: str(r, 'correctAnswer'),
+                explanation: str(r, 'explanation'),
+                timeLimitSec: map.timeLimitSec ? Number(r[map.timeLimitSec]) || null : null,
+                points: map.points ? Number(r[map.points]) || null : null,
+                mediaUrl: str(r, 'mediaUrl')
+            })).filter(r => r.questionText || r.optionA || r.optionB || r.correctAnswer);
+            if (rows.length && rows.every(r => r.qNum !== null)) rows = rows.slice().sort((a, b) => a.qNum - b.qNum);
+            return { rows, problems: [] };
+        }
+
+        function validateQuizRows(rows) {
+            const out = [];
+            rows.forEach((row, index) => {
+                const label = 'Row ' + (index + 1);
+                if (!row.questionText) out.push(label + ': missing Question Text.');
+                if (!row.optionA) out.push(label + ': missing Option A.');
+                if (!row.optionB) out.push(label + ': missing Option B.');
+                const correct = String(row.correctAnswer || '').trim();
+                if (!correct) { out.push(label + ': missing Correct Answer.'); return; }
+                const opts = { A: row.optionA, B: row.optionB, C: row.optionC, D: row.optionD };
+                correct.split(',').map(x => x.trim().toUpperCase()).filter(Boolean).forEach(l => {
+                    if (!['A', 'B', 'C', 'D'].includes(l)) out.push(label + ': Correct Answer "' + l + '" isn\'t A, B, C, or D.');
+                    else if (!opts[l]) out.push(label + ': Correct Answer "' + l + '" has no matching option filled in.');
+                });
+            });
+            return out;
+        }
+
+        function quizItemIssues(it, all) {
+            if (!it.include || it.status === 'done') return [];
+            const issues = [];
+            if (!QUIZ_ID_RE.test(it.quizId.trim())) issues.push('Quiz code should be 3-12 letters/numbers, no spaces.');
+            if (!HOST_CODE_RE.test(it.hostCode.trim())) issues.push('Host code should be 4-10 letters/numbers.');
+            if (all.filter(o => o.include && o.quizId.trim().toUpperCase() === it.quizId.trim().toUpperCase()).length > 1) issues.push('This quiz code is used by another tab: make it unique.');
+            it.structural.forEach(p => issues.push(p));
+            if (it.rowIssues.length) issues.push(it.rowIssues.length + ' question row issue' + (it.rowIssues.length === 1 ? '' : 's') + ' in this tab, see below.');
+            return issues;
+        }
+
+        function renderQuizNote() {
+            const note = document.getElementById('quizConnectNote');
+            if (!note) return;
+            if (quizConfigured()) {
+                note.className = 'alert info';
+                note.innerHTML = '<i class="fas fa-plug"></i><div>Quizzes will be created in <strong>' + esc(state.portalUrl) + '</strong> under <strong>' + esc(state.hostEmail) + '</strong>.</div>';
+            } else {
+                note.className = 'qz-note';
+                note.innerHTML = '<strong>One more step:</strong> open ⚙ Settings and enter the <b>Parents portal address</b> and the <b>quiz owner email</b>. You can already check a workbook below.';
+            }
+        }
+
+        function quizConfigured() { return !!(state.portalUrl && state.hostEmail); }
+
+        function handleQuizFile(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                try {
+                    const wb = XLSX.read(evt.target.result, { type: 'binary' });
+                    const used = new Set(quizItems.length ? [] : []);
+                    quizItems = [];
+                    wb.SheetNames.forEach((name, idx) => {
+                        if (/^read\s*me$/i.test(name.trim())) return;
+                        const { rows, problems } = parseQuizSheet(wb.Sheets[name]);
+                        const code = quizDedupe(quizSlug(name, idx), used); used.add(code);
+                        quizItems.push({
+                            sheetName: name, title: name.trim() || code, quizId: code, hostCode: quizHostCode(),
+                            rows, structural: problems, rowIssues: problems.length ? [] : validateQuizRows(rows),
+                            include: rows.length > 0 && problems.length === 0,
+                            quizCreated: false, status: 'pending', error: '', result: null
+                        });
+                    });
+                    renderQuizItems();
+                } catch (err) {
+                    document.getElementById('quizResults').innerHTML = '<div class="alert err"><i class="fas fa-exclamation-circle"></i> Could not read that file. Make sure it is a .xlsx or .xls workbook.</div>';
+                }
+            };
+            reader.readAsBinaryString(file);
+        }
+
+        const QZ_STATUS = { pending: '', creating: '⏳ Creating the quiz…', adding: '⏳ Adding the questions…' };
+
+        function renderQuizItems() {
+            const box = document.getElementById('quizResults');
+            renderQuizNote();
+            if (!quizItems.length) { box.innerHTML = '<div class="alert err">No quiz tabs found in that workbook.</div>'; document.getElementById('quizActions').style.display = 'none'; return; }
+            const dflt = Number(document.getElementById('quizDefaultTime').value) || 20;
+            box.innerHTML = quizItems.map((it, i) => {
+                const issues = quizItemIssues(it, quizItems);
+                const locked = quizImporting || it.status === 'done' || it.status === 'creating' || it.status === 'adding';
+                const dis = locked ? ' disabled' : '';
+                let statusLine = '';
+                if (it.status === 'done') {
+                    const r = it.result || {};
+                    statusLine = '<div class="qz-ok">✔ Imported' + (r.added != null ? ': ' + esc(r.added) + ' question' + (r.added === 1 ? '' : 's') + (r.firstQNum != null ? ' (Q' + esc(r.firstQNum) + '–Q' + esc(r.lastQNum) + ')' : '') : '') +
+                        '. Host page: <a href="' + esc(state.portalUrl) + '/quiz-host/' + encodeURIComponent(it.quizId.toUpperCase()) + '" target="_blank" rel="noopener" style="color:#6ee7b7;">' + esc(it.quizId.toUpperCase()) + '</a> · host code <b>' + esc(it.hostCode.toUpperCase()) + '</b></div>';
+                } else if (it.status === 'error') {
+                    statusLine = '<div class="qz-issue">✖ ' + esc(it.error) + (it.quizCreated ? ' (the quiz was created; press Import again to retry adding the questions)' : '') + '</div>';
+                } else if (QZ_STATUS[it.status]) {
+                    statusLine = '<div class="qz-ok">' + QZ_STATUS[it.status] + '</div>';
+                }
+                return '<div class="qz-card' + (it.include ? '' : ' off') + '">' +
+                    '<label style="color:#e2e8f0; font-weight:600;"><input type="checkbox" ' + (it.include ? 'checked' : '') + dis + ' onchange="quizSet(' + i + ',\'include\',this.checked)"> Include tab "' + esc(it.sheetName) + '" · ' + it.rows.length + ' question' + (it.rows.length === 1 ? '' : 's') + '</label>' +
+                    '<div class="qz-row" style="margin-top:10px;">' +
+                    '<div class="field"><label>Quiz title</label><input type="text" value="' + esc(it.title) + '"' + dis + ' oninput="quizSet(' + i + ',\'title\',this.value,true)"></div>' +
+                    '<div class="field"><label>Quiz code</label><input type="text" value="' + esc(it.quizId) + '" maxlength="12"' + dis + ' oninput="quizSet(' + i + ',\'quizId\',this.value)"></div>' +
+                    '<div class="field"><label>Host code</label><input type="text" value="' + esc(it.hostCode) + '" maxlength="10"' + dis + ' oninput="quizSet(' + i + ',\'hostCode\',this.value)"></div>' +
+                    '</div>' + statusLine +
+                    (issues.length ? issues.map(x => '<div class="qz-issue">⚠ ' + esc(x) + '</div>').join('') : (it.include && it.status === 'pending' ? '<div class="qz-ok">✔ Ready</div>' : '')) +
+                    (it.rowIssues.length ? '<details style="margin-top:6px;"><summary class="qz-issue" style="cursor:pointer;">Show question issues</summary>' + it.rowIssues.map(x => '<div class="qz-issue">' + esc(x) + '</div>').join('') + '</details>' : '') +
+                    (it.rows.length ? '<details style="margin-top:8px;"><summary style="color:#94a3b8; cursor:pointer; font-size:13px;">Preview questions</summary><div style="overflow-x:auto;"><table class="qz-table"><thead><tr><th>#</th><th>Question</th><th>A</th><th>B</th><th>C</th><th>D</th><th>Correct</th><th>Time</th><th>Points</th></tr></thead><tbody>' +
+                        it.rows.map((r, n) => '<tr><td>' + (n + 1) + '</td><td>' + esc(r.questionText) + '</td><td>' + esc(r.optionA) + '</td><td>' + esc(r.optionB) + '</td><td>' + esc(r.optionC) + '</td><td>' + esc(r.optionD) + '</td><td><b>' + esc(r.correctAnswer) + '</b></td><td>' + esc(r.timeLimitSec || dflt) + '</td><td>' + esc(r.points || '') + '</td></tr>').join('') +
+                        '</tbody></table></div></details>' : '') +
+                    '</div>';
+            }).join('');
+            document.getElementById('quizActions').style.display = 'flex';
+            updateQuizImportButton();
+        }
+
+        function quizSet(i, key, val, noRender) {
+            quizItems[i][key] = val;
+            if (key === 'include') { renderQuizItems(); return; }
+            clearTimeout(quizSet._t);
+            quizSet._t = setTimeout(() => { if (!noRender) renderQuizItemsKeepFocus(); }, 400);
+        }
+        function renderQuizItemsKeepFocus() {
+            const a = document.activeElement;
+            const idx = a && a.tagName === 'INPUT' ? Array.from(document.querySelectorAll('#quizResults input')).indexOf(a) : -1;
+            const pos = a && a.selectionStart;
+            renderQuizItems();
+            if (idx >= 0) { const el = document.querySelectorAll('#quizResults input')[idx]; if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }
+        }
+        function quizTargets() {
+            return quizItems.filter(it => it.include && it.status !== 'done' && quizItemIssues(it, quizItems).length === 0);
+        }
+        function updateQuizImportButton() {
+            const btn = document.getElementById('quizImportBtn');
+            const blocking = quizItems.some(it => it.include && it.status !== 'done' && quizItemIssues(it, quizItems).length > 0);
+            btn.disabled = quizImporting || blocking || quizTargets().length === 0;
+        }
+        function clearQuizFile() {
+            if (quizImporting) return;
+            quizItems = [];
+            document.getElementById('quizFile').value = '';
+            document.getElementById('quizResults').innerHTML = '';
+            document.getElementById('quizActions').style.display = 'none';
+        }
+
+        // Same two calls the Parents portal uploader makes (createQuiz, then addQuestions), sent to the portal's upload route.
+        async function quizCall(action, params) {
+            const base = state.portalUrl.replace(/\/+$/, '');
+            let res;
+            try {
+                res = await fetch(base + '/api/parent/quiz-upload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-upload-key': state.secret },
+                    body: JSON.stringify(Object.assign({ action: action }, params))
+                });
+            } catch (e) {
+                throw new Error('Could not reach the Parents portal. Check the address in Settings, and that this page\'s address is allowed on the portal.');
+            }
+            let data;
+            try { data = await res.json(); } catch (e) { throw new Error('The Parents portal did not answer correctly (HTTP ' + res.status + '). Check that the upload route is deployed.'); }
+            if (data.error) throw new Error(data.error);
+            return data;
+        }
+
+        async function importQuizzes() {
+            if (quizImporting) return;
+            if (!quizConfigured()) { alert('Open ⚙ Settings and enter the Parents portal address and the quiz owner email first.'); showSettings(); return; }
+            const targets = quizTargets();
+            if (!targets.length) return;
+            quizImporting = true; renderQuizItems();
+            const dflt = Number(document.getElementById('quizDefaultTime').value) || 20;
+            for (const it of targets) {   // one at a time, so each card shows its own progress
+                try {
+                    const id = it.quizId.trim().toUpperCase(), host = it.hostCode.trim().toUpperCase();
+                    it.error = '';
+                    if (!it.quizCreated) {
+                        it.status = 'creating'; renderQuizItems();
+                        await quizCall('createQuiz', { quizId: id, title: it.title.trim() || id, description: '', hostEmail: state.hostEmail, hostCode: host, defaultTimeLimit: dflt });
+                        it.quizCreated = true;
+                    }
+                    it.status = 'adding'; renderQuizItems();
+                    it.result = await quizCall('addQuestions', { quizId: id, hostCode: host, questions: it.rows });
+                    it.status = 'done';
+                } catch (err) {
+                    it.status = 'error'; it.error = err.message;
+                }
+                renderQuizItems();
+            }
+            quizImporting = false; renderQuizItems();
+        }
+
+        async function downloadQuizTemplate() {
+            let retries = 10;
+            while (typeof XLSX === 'undefined' && retries > 0) { await new Promise(r => setTimeout(r, 300)); retries--; }
+            if (typeof XLSX === 'undefined') { alert('Excel library failed to load. Refresh the page (F5) and try again.'); return; }
+            const H = ['Q Num', 'Question Text', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Answer', 'Explanation', 'Time Limit (sec)', 'Points', 'Media URL'];
+            const EX = [
+                [1, 'What is the capital of France?', 'Paris', 'Rome', 'Berlin', 'Madrid', 'A', 'Paris has been the capital of France since the 10th century.', 20, 1000, ''],
+                [2, 'Which of these are primary colors? (pick all that apply)', 'Red', 'Green', 'Blue', 'Orange', 'A,C', 'Red and blue are primary colors; green and orange are made by mixing.', 25, 1000, '']
+            ];
+            const wb = XLSX.utils.book_new();
+            const readme = XLSX.utils.aoa_to_sheet([
+                ['How this template works'], [''],
+                ['Each TAB in this workbook becomes its own quiz.'],
+                ["The tab name becomes that quiz's title. Rename tabs freely."],
+                ['Duplicate the "Example Quiz A" tab for each new quiz, then fill in its questions.'],
+                ['This Read Me tab is skipped automatically.'],
+                ['For a question with more than one correct answer, list the letters together in Correct Answer, e.g. A,C.']
+            ]);
+            readme['!cols'] = [{ wch: 92 }];
+            XLSX.utils.book_append_sheet(wb, readme, 'Read Me');
+            ['Example Quiz A', 'Example Quiz B'].forEach(n => {
+                const ws = XLSX.utils.aoa_to_sheet([H, ...EX]);
+                ws['!cols'] = [{ wch: 7 }, { wch: 50 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 50 }, { wch: 16 }, { wch: 9 }, { wch: 30 }];
+                XLSX.utils.book_append_sheet(wb, ws, n);
+            });
+            XLSX.writeFile(wb, 'quiz-workbook-template.xlsx');
+        }
+
+        // ========================================================================
+        // SUBMIT
+        // ========================================================================
+
+        async function submitQuestions() {
+            if (isSubmitting) {
+                console.log('⏳ Already submitting, please wait...');
+                alert('Submission already in progress, please wait...');
+                return;
+            }
+
+            if (state.questions.length === 0) {
+                alert('❌ No questions to upload. Please add questions first.');
+                return;
+            }
+
+            if (!state.selectedClass || !state.selectedSubject) {
+                alert('❌ Please select class and subject');
+                return;
+            }
+
+            isSubmitting = true;
+            
+            try {
+                document.getElementById('submitBtn').disabled = true;
+                
+                // Get all selected classes
+                const selectedClasses = state.selectedClasses && state.selectedClasses.length > 0 
+                    ? state.selectedClasses 
+                    : [state.selectedClass];
+
+                console.log('📤 Starting submission...');
+                console.log('Classes:', selectedClasses);
+                console.log('Subject:', state.selectedSubject);
+                console.log('Questions:', state.questions.length);
+                
+                let totalUploaded = 0;
+                let paperAdded = 0, paperSkipped = 0, paperHidden = 0;
+                const paperNotes = [];
+                const failedClasses = [];
+                
+                // Upload to each selected class
+                for (const classLevel of selectedClasses) {
+                    try {
+                        console.log(`📤 Uploading to ${classLevel}...`);
+                        
+                        const response = await fetch(state.scriptUrl, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                action: 'uploadQuestions',
+                                class: classLevel,
+                                subject: state.selectedSubject,
+                                questions: state.questions,
+                                secret: state.secret
+                            })
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                        }
+
+                        const result = await response.json();
+
+                        if (result.error) {
+                            // Backend now reports a real reason (missing Class Subject Map
+                            // entry, missing tab/column, etc.) instead of silently
+                            // returning 0 as if nothing were wrong.
+                            throw new Error(result.error);
+                        }
+
+                        const uploaded = result.uploadedCount || 0;
+                        const total = result.totalQuestions !== undefined ? result.totalQuestions : state.questions.length;
+
+                        if (uploaded === 0) {
+                            throw new Error('0 of ' + total + ' questions were uploaded. ' +
+                                (result.errors && result.errors.length ? result.errors.join(' | ') : 'No further detail was returned - check Apps Script Executions log.'));
+                        }
+
+                        totalUploaded += uploaded;
+
+                        // Question Papers: also list each chapter in the Papers tab so students see it as a paper
+                        if (state.area === 'paper') {
+                            if (!Array.isArray(result.modules)) {
+                                throw new Error('Questions were uploaded, but the Apps Script is the old version and did not report the chapters. Paste the new Code.gs, redeploy, then add the chapter to the Papers tab.');
+                            }
+                            const reg = await registerPapersForClass(classLevel, result.modules);
+                            paperAdded += reg.added || 0;
+                            paperHidden += reg.hidden || 0;
+                            paperSkipped += reg.skipped || 0;
+                            (reg.conflicts || []).forEach(c => paperNotes.push(c));
+                        }
+
+                        if (uploaded < total) {
+                            // Partial success within this single class - still record it
+                            // as a failure so the summary below is accurate, but don't
+                            // lose the count of what DID make it through.
+                            const detail = (result.errors && result.errors.length) ? result.errors.join(' | ') : 'some rows were rejected';
+                            failedClasses.push(`${classLevel}: only ${uploaded}/${total} uploaded - ${detail}`);
+                        } else {
+                            console.log(`✅ Uploaded ${uploaded} questions to ${classLevel}`);
+                        }
+                    } catch (classErr) {
+                        console.error(`❌ Failed to upload to ${classLevel}:`, classErr);
+                        failedClasses.push(`${classLevel}: ${classErr.message}`);
+                    }
+                }
+
+                // Show results
+                if (failedClasses.length === 0) {
+                    // All successful
+                    const paperLine = state.area === 'paper' ? `\n\n📝 Papers list: ${paperAdded} added, ${paperSkipped} already there. ${paperHidden} chapter(s) hidden from the Question Bank.${paperNotes.length ? '\n' + paperNotes.join('\n') : ''}` : '';
+                    alert(`✅ SUCCESS!\n\n${totalUploaded} questions uploaded to ${selectedClasses.length} class(es)!\n\n${selectedClasses.join(' + ')}${paperLine}`);
+                    console.log('✅ All uploads successful!');
+                    
+                    // Clear and reset
+                    state.questions = [];
+                    state.selectedClasses = [];
+                    excelData = [];
+                    showQuestions();
+                    goToStep1();
+                } else if (failedClasses.length < selectedClasses.length) {
+                    // Partial success
+                    const successCount = selectedClasses.length - failedClasses.length;
+                    alert(`⚠️ PARTIAL SUCCESS\n\n${totalUploaded} questions uploaded to ${successCount} class(es).\n\nFailed:\n${failedClasses.join('\n')}`);
+                    console.log('⚠️ Partial upload completed');
+                } else {
+                    // All failed
+                    throw new Error(`Failed to upload to all classes:\n${failedClasses.join('\n')}`);
+                }
+            } catch (err) {
+                console.error('❌ Error submitting:', err);
+                alert(`❌ ERROR: ${err.message}\n\nPlease check:\n1. Internet connection\n2. Backend URL (⚙️ Settings)\n3. Browser console (F12) for details`);
+            } finally {
+                document.getElementById('submitBtn').disabled = false;
+                isSubmitting = false;
+            }
+        }
+
+        // Initialize on load
+        // ========================================================================
+        // REORGANISE SUBJECT
+        // ========================================================================
+
+        let isReorganising = false;
+
+        async function openReorganiseConfirm() {
+            if (!state.selectedClass || !state.selectedSubject) {
+                alert('Select a Class and Subject first.');
+                return;
+            }
+
+            document.getElementById('reorganiseTargetLabel').textContent =
+                `${state.selectedClass} · ${state.selectedSubject}`;
+            document.getElementById('reorganiseCurrentStats').textContent = 'Loading current counts...';
+            document.getElementById('reorganiseConfirmModal').classList.remove('hidden');
+
+            try {
+                const response = await fetch(state.scriptUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'getReorganisePreview',
+                        class: state.selectedClass,
+                        subject: state.selectedSubject,
+                        secret: state.secret
+                    })
+                });
+                const data = await response.json();
+
+                if (data.error) {
+                    document.getElementById('reorganiseCurrentStats').textContent =
+                        'Could not load current counts: ' + data.error;
+                    return;
+                }
+
+                let statsHtml = `Currently: <strong>${data.moduleCount ?? '?'}</strong> module(s), <strong>${data.stepCount ?? '?'}</strong> question(s) for ${state.selectedClass} · ${state.selectedSubject}.`;
+                if (data.exactDuplicatesPendingRemoval > 0) {
+                    statsHtml += `<br><span style="color: #f87171;">🗑️ <strong>${data.exactDuplicatesPendingRemoval}</strong> row(s) are exact duplicates (same question + same answer) and will be automatically removed this run.</span>`;
+                }
+                if (data.pendingDeleteCount > 0) {
+                    statsHtml += `<br><span style="color: #fbbf24;">⚠️ <strong>${data.pendingDeleteCount}</strong> row(s) are marked "OK to Delete" and will be permanently removed this run.</span>`;
+                }
+                document.getElementById('reorganiseCurrentStats').innerHTML = statsHtml;
+            } catch (err) {
+                document.getElementById('reorganiseCurrentStats').textContent =
+                    'Could not load current counts (will still show a full summary after running).';
+            }
+        }
+
+        function closeReorganiseConfirm() {
+            document.getElementById('reorganiseConfirmModal').classList.add('hidden');
+        }
+
+        // Apps Script's doPost is a single synchronous call - there's no
+        // real server-side progress stream to subscribe to. This timed
+        // sequence gives honest, informative feedback ("what phase is
+        // probably running right now") while the one real network request
+        // is in flight, and always snaps to the real result the moment the
+        // response actually arrives (whichever happens first).
+        const REORGANISE_STAGES = [
+            'Removing rows marked OK to Delete...',
+            'Removing exact duplicate questions...',
+            'Reading Learning Modules...',
+            'Updating Module IDs...',
+            'Recovering orphaned steps into modules...',
+            'Updating Learning Steps...',
+            'Renumbering Steps...',
+            'Reordering rows into module + step order...',
+            'Normalizing Question Type & Active...',
+            'Checking Duplicate Questions...',
+            'Checking Duplicate Answers...',
+            'Applying Highlights...',
+            'Saving Changes...'
+        ];
+
+        async function confirmReorganiseSubject() {
+            if (isReorganising) return;
+            isReorganising = true;
+
+            closeReorganiseConfirm();
+            document.getElementById('reorganiseProgressModal').classList.remove('hidden');
+
+            let stageIndex = 0;
+            const totalStages = REORGANISE_STAGES.length;
+            const setStage = (i) => {
+                const pct = Math.round(((i + 1) / (totalStages + 1)) * 100); // leave headroom for "Completed"
+                document.getElementById('reorganiseStageText').textContent = REORGANISE_STAGES[i];
+                document.getElementById('reorganiseProgressPercent').textContent = pct;
+                document.getElementById('reorganiseProgressFill').style.width = pct + '%';
+            };
+            setStage(0);
+
+            const stageInterval = setInterval(() => {
+                stageIndex = Math.min(stageIndex + 1, totalStages - 1);
+                setStage(stageIndex);
+            }, 650);
+
+            try {
+                const response = await fetch(state.scriptUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'reorganise',
+                        class: state.selectedClass,
+                        subject: state.selectedSubject,
+                        secret: state.secret
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                clearInterval(stageInterval);
+
+                if (result.error) {
+                    throw new Error(result.error);
+                }
+
+                document.getElementById('reorganiseProgressPercent').textContent = '100';
+                document.getElementById('reorganiseProgressFill').style.width = '100%';
+                document.getElementById('reorganiseStageText').textContent = 'Completed';
+
+                showReorganiseSummary(result);
+            } catch (err) {
+                clearInterval(stageInterval);
+                console.error('❌ Reorganise error:', err);
+                document.getElementById('reorganiseProgressModal').classList.add('hidden');
+                alert(`❌ REORGANISE FAILED\n\n${err.message}\n\nNo rows were deleted beyond what you had already approved - your other data is unchanged. Check the browser console (F12) or the Apps Script Executions log for more detail.`);
+            } finally {
+                isReorganising = false;
+            }
+        }
+
+        function showReorganiseSummary(result) {
+            document.getElementById('reorganiseProgressModal').classList.add('hidden');
+
+            const errors = result.errors || [];
+            const hasErrors = errors.length > 0;
+
+            document.getElementById('reorganiseSummaryTitle').textContent =
+                hasErrors ? '⚠️ Reorganisation Complete (with warnings)' : '✅ Reorganisation Complete';
+
+            let body = `
+                <div>Modules Processed: <strong>${result.modulesProcessed ?? 0}</strong></div>
+                <div>Orphaned Modules Recovered: <strong>${result.orphanModulesCreated ?? 0}</strong></div>
+                <div>Learning Steps Updated: <strong>${result.learningStepsUpdated ?? 0}</strong></div>
+                <div>Module IDs Regenerated: <strong>${result.moduleIdsRegenerated ?? 0}</strong></div>
+                <div>Rows Physically Reordered: <strong>${result.rowsPhysicallyMoved ?? 0}</strong></div>
+                <div>Questions Checked: <strong>${result.questionsChecked ?? 0}</strong></div>
+                <div>Question Types Normalized: <strong>${result.questionTypesNormalized ?? 0}</strong></div>
+                <div>Active Flags Set: <strong>${result.activeFlagsSet ?? 0}</strong></div>
+                <div>Duplicate Questions Found: <strong>${result.duplicateQuestionsFound ?? 0}</strong></div>
+                <div>Duplicate Answers Found: <strong>${result.duplicateAnswersFound ?? 0}</strong></div>
+                <div>Rows Highlighted: <strong>${result.rowsHighlighted ?? 0}</strong></div>
+                <div>Rows Awaiting Review: <strong>${result.rowsAwaitingReview ?? 0}</strong></div>
+                <div>Rows Reviewed &amp; Kept: <strong>${result.rowsReviewedKept ?? 0}</strong></div>
+                <div style="margin-top: 6px; ${result.exactDuplicatesRemoved > 0 ? 'color: #f87171;' : ''}">Exact Duplicates Auto-Removed (same question + same answer): <strong>${result.exactDuplicatesRemoved ?? 0}</strong></div>
+                <div style="${result.rowsDeleted > 0 ? 'color: #fbbf24;' : ''}">Rows Deleted (previously approved by you): <strong>${result.rowsDeleted ?? 0}</strong></div>
+                <div style="margin-top: 10px; color: #34d399;">No other question was deleted unless you had already marked it "OK to Delete".</div>
+            `;
+
+            if (hasErrors) {
+                body += `<div style="margin-top: 12px; padding: 10px; background: #1e293b; border-left: 3px solid #f59e0b; border-radius: 4px; font-size: 13px; color: #fbbf24;">
+                    ${errors.map(e => `• ${e}`).join('<br>')}
+                </div>`;
+            }
+
+            document.getElementById('reorganiseSummaryBody').innerHTML = body;
+            document.getElementById('reorganiseSummaryModal').classList.remove('hidden');
+        }
+
+        function closeReorganiseSummary() {
+            document.getElementById('reorganiseSummaryModal').classList.add('hidden');
+        }
+
+        window.addEventListener('load', initApp);
+    </script>
+</body>
+</html>

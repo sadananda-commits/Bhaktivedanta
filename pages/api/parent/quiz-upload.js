@@ -30,7 +30,7 @@ function sameKey(given, expected) {
 
 export default async function handler(req, res) {
   const origin = String(req.headers.origin || '').replace(/\/+$/, '');
-  const originOk = !!origin && allowedOrigins().includes(origin);
+  const originOk = !!origin && (allowedOrigins().includes(origin) || origin.replace(/^https?:\/\//, '') === req.headers.host);
 
   if (originOk) {
     res.setHeader('Access-Control-Allow-Origin', origin);

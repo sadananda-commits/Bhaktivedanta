@@ -1088,6 +1088,17 @@ function ParentPortalInner() {
                   </button>
                 )}
 
+                {ptUser?.role === 'Teacher' && (
+                  <button
+                    className="ptsb-student"
+                    style={{ width: '100%', marginBottom: '10px' }}
+                    onClick={() => window.open(`/content-manager.html#host=${encodeURIComponent(ptUsername)}`, '_blank', 'noopener')}
+                  >
+                    <div className="ptsb-student-av"><i className="fa-solid fa-cloud-arrow-up" /></div>
+                    <div style={{fontWeight:700,color:'inherit'}}>Upload Questions &amp; Quizzes</div>
+                  </button>
+                )}
+
                 {/* Weekly Scheduler — hands off to the Team Meet portal,
                     signed in automatically as this parent/teacher. Opens in
                     a new tab so they don't lose their place here. See
