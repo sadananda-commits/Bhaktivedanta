@@ -18,7 +18,7 @@
 //   Date, Subject, Topic, ModuleID, Status ("correct"/"incorrect"), etc.
 
 import { CompletedTopics, tq } from '../components/QuestionPapers';
-import UploadQuestions from '../components/UploadQuestions';
+import { paperRows, paperList } from '../lib/paperStats';
 
 import Head from 'next/head';
 import Script from 'next/script';
@@ -51,14 +51,23 @@ function byDate(rows) {
   return map;
 }
 
-// Overall summary numbers
+// Overall summary numbers. Question Papers answers the teacher has not marked yet
+// (Status "Pending") count as attempted but are left out of accuracy.
+const isPending = r => r.Status === 'Pending';
+
 function computeSummary(rows) {
   const attempted = rows.length;
+  const pending   = rows.filter(isPending).length;
+  const marked    = attempted - pending;
   const correct   = rows.filter(isCorrect).length;
-  const incorrect = attempted - correct;
-  const accuracy  = attempted ? Math.round((correct / attempted) * 100) : 0;
-  return { attempted, correct, incorrect, accuracy, error: 100 - accuracy };
+  const incorrect = marked - correct;
+  const accuracy  = marked ? Math.round((correct / marked) * 100) : null; // null = nothing to score
+  return { attempted, pending, marked, correct, incorrect, accuracy, error: marked ? 100 - accuracy : null };
 }
+
+const pct      = a => a === null ? '—' : `${a}%`;
+const pillOf   = a => a === null ? '' : a >= 75 ? 'pt-acc-high' : a >= 50 ? 'pt-acc-mid' : 'pt-acc-low';
+const weakest  = (a, b) => (a.accuracy ?? 101) - (b.accuracy ?? 101); // unscored last
 
 // Daily activity for the last N days — returns array of { date, attempted, correct, accuracy }
 function dailyActivity(rows, days = 30) {
@@ -68,11 +77,7 @@ function dailyActivity(rows, days = 30) {
     const d   = new Date();
     d.setDate(d.getDate() - i);
     const key = d.toISOString().slice(0, 10);
-    const r   = grouped[key] || [];
-    const att = r.length;
-    const cor = r.filter(isCorrect).length;
-    result.push({ date: key, attempted: att, correct: cor,
-                  accuracy: att ? Math.round((cor / att) * 100) : 0 });
+    result.push({ date: key, ...computeSummary(grouped[key] || []) });
   }
   return result;
 }
@@ -82,26 +87,25 @@ function weeklyActivity(rows, weeks = 8) {
   const result = [];
   for (let i = weeks - 1; i >= 0; i--) {
     const start = new Date();
-    start.setDate(start.getDate() - (i + 1) * 7);
+    start.setDate(start.getDate() - (i * 7 + 6)); // 7 days, both ends included
     const end   = new Date();
     end.setDate(end.getDate() - i * 7);
     const startStr = start.toISOString().slice(0, 10);
     const endStr   = end.toISOString().slice(0, 10);
     const r = rows.filter(row => {
       const d = (row.Date || row.Timestamp || '').slice(0, 10);
-      return d >= startStr && d < endStr;
+      return d >= startStr && d <= endStr;
     });
-    const att = r.length;
-    const cor = r.filter(isCorrect).length;
-    result.push({ label: `W${weeks - i}`, attempted: att, correct: cor,
-                  accuracy: att ? Math.round((cor / att) * 100) : 0, startStr, endStr });
+    result.push({ label: `W${weeks - i}`, ...computeSummary(r), startStr, endStr });
   }
   return result;
 }
 
 // Per-subject analytics
-function subjectAnalytics(rows) {
+function subjectAnalytics(rows, papers = []) {
   const map = {};
+  // A subject with a submitted paper is listed even if nothing was answered.
+  papers.forEach(p => { map[p.subject] = map[p.subject] || { subject: p.subject, rows: [] }; });
   rows.forEach(r => {
     const subj = r.Subject || 'Unknown';
     if (!map[subj]) map[subj] = { subject: subj, rows: [] };
@@ -118,11 +122,11 @@ function subjectAnalytics(rows) {
     });
     const topics = Object.entries(topicMap).map(([topic, tr]) => ({
       topic, ...computeSummary(tr),
-      needsAttention: tr.length >= 3 && (computeSummary(tr).accuracy < 60),
-    })).sort((a, b) => a.accuracy - b.accuracy); // weakest first
-    const needsAttention = summary.attempted >= 5 && summary.accuracy < 65;
-    return { ...s, ...summary, topics, needsAttention };
-  }).sort((a, b) => a.accuracy - b.accuracy); // weakest subjects first
+      needsAttention: computeSummary(tr).marked >= 3 && (computeSummary(tr).accuracy < 60),
+    })).sort(weakest); // weakest first
+    const needsAttention = summary.marked >= 5 && summary.accuracy < 65;
+    return { ...s, ...summary, topics, needsAttention, papers: papers.filter(p => p.subject === s.subject) };
+  }).sort(weakest); // weakest subjects first
 }
 
 // Last activity date
@@ -756,15 +760,25 @@ function ParentPortalInner() {
     () => students.find(s => s.studentId === selectedStudentId) || null,
     [students, selectedStudentId]
   );
-  // Reviewed Teacher Questions answers are merged in as extra progress rows, so Overview, Subject Insights,
-  // Daily Activity and Weekly Trends all count them exactly like Question Bank answers.
-  const [tqRows, setTqRows] = useState([]);
-  useEffect(() => { setTqRows([]); if (selectedStudentId && ptUser?.tqToken) tq({ action: 'tqstats', studentIds: [selectedStudentId], token: ptUser.tqToken }).then(r => setTqRows(r.progress || [])); }, [selectedStudentId, ptUser?.tqToken]);
-  const rows      = useMemo(() => [...(selectedStudent?.progress || []), ...tqRows], [selectedStudent, tqRows]);
+  // Question Papers attempts are merged in as extra progress rows, so Overview, Subject Insights,
+  // Daily Activity and Weekly Trends all count them. Reloaded on tab change to pick up new reviews.
+  const [papersData, setPapersData] = useState({ studentId: null, marked: [], items: [], error: '' });
+  useEffect(() => {
+    if (!selectedStudentId || !ptUser?.tqToken) return;
+    let stale = false;
+    const ask = action => tq({ action, studentIds: [selectedStudentId], token: ptUser.tqToken });
+    Promise.all([ask('tqstats'), ask('completed')]).then(([m, c]) => {
+      if (!stale) setPapersData({ studentId: selectedStudentId, marked: m.progress || [], items: c.items || [], error: m.error || c.error || '' });
+    });
+    return () => { stale = true; };
+  }, [selectedStudentId, ptUser?.tqToken, tab]);
+  const current   = papersData.studentId === selectedStudentId ? papersData : null;
+  const papers    = useMemo(() => paperList(current?.items), [current]);
+  const rows      = useMemo(() => [...(selectedStudent?.progress || []), ...paperRows(current?.marked, current?.items)], [selectedStudent, current]);
   const summary   = useMemo(() => computeSummary(rows), [rows]);
   const daily     = useMemo(() => dailyActivity(rows, Number(period)), [rows, period]);
   const weekly    = useMemo(() => weeklyActivity(rows, 8), [rows]);
-  const subjects  = useMemo(() => subjectAnalytics(rows), [rows]);
+  const subjects  = useMemo(() => subjectAnalytics(rows, papers), [rows, papers]);
   const lastDate  = useMemo(() => lastActivityDate(rows), [rows]);
 
   // ── Charts ───────────────────────────────────────────────────────────────
@@ -778,6 +792,7 @@ function ParentPortalInner() {
       datasets: [
         { label: 'Attempted', data: daily.map(d => d.attempted), backgroundColor: 'rgba(0,198,167,.5)', borderRadius: 4 },
         { label: 'Correct',   data: daily.map(d => d.correct),   backgroundColor: 'rgba(34,197,94,.7)', borderRadius: 4 },
+        { label: 'Awaiting review', data: daily.map(d => d.pending), backgroundColor: 'rgba(245,166,35,.7)', borderRadius: 4 },
       ],
     },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#fff', font: { size: 11 } } } },
@@ -789,7 +804,7 @@ function ParentPortalInner() {
     type: 'line',
     data: {
       labels: daily.map(d => d.date.slice(5)),
-      datasets: [{ label: 'Accuracy %', data: daily.map(d => d.accuracy),
+      datasets: [{ label: 'Accuracy %', data: daily.map(d => d.accuracy), spanGaps: true,
         borderColor: COLORS.teal, backgroundColor: 'rgba(0,198,167,.08)',
         fill: true, tension: 0.4, pointRadius: 3, pointBackgroundColor: COLORS.teal }],
     },
@@ -806,6 +821,7 @@ function ParentPortalInner() {
       datasets: [
         { label: 'Attempted', data: weekly.map(w => w.attempted), backgroundColor: 'rgba(59,130,246,.6)', borderRadius: 4 },
         { label: 'Correct',   data: weekly.map(w => w.correct),   backgroundColor: 'rgba(34,197,94,.7)', borderRadius: 4 },
+        { label: 'Awaiting review', data: weekly.map(w => w.pending), backgroundColor: 'rgba(245,166,35,.7)', borderRadius: 4 },
       ],
     },
     options: { responsive: true, maintainAspectRatio: false,
@@ -1257,7 +1273,6 @@ function ParentPortalInner() {
                         { id:'subjects',     icon:'fa-book-open',    label:'Subject Insights' },
                         { id:'daily',        icon:'fa-calendar-day', label:'Daily Activity'   },
                         { id:'weekly',       icon:'fa-calendar-week',label:'Weekly Trends'    },
-                        { id:'upload',       icon:'fa-upload',        label:'Upload teacher questions' },
                       ].map(tb => (
                         <button key={tb.id} className={`pt-tab${tab===tb.id?' active':''}`} onClick={()=>setTab(tb.id)}>
                           <i className={`fa-solid ${tb.icon}`} style={{marginRight:'6px'}} />{tb.label}
@@ -1267,7 +1282,9 @@ function ParentPortalInner() {
 
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
                     {tab==='completed' && <CompletedTopics students={students} token={ptUser?.tqToken} />}
-                    {tab==='upload' && <UploadQuestions token={ptUser?.tqToken} />}
+                    {current?.error && ['overview','subjects','daily','weekly'].includes(tab) && (
+                      <div className="pt-card" role="alert" style={{color:'#f87171'}}>Question Papers results could not be loaded: {current.error}</div>
+                    )}
                     {tab==='overview' && (
                       <>
                         {rows.length === 0 ? (
@@ -1278,8 +1295,9 @@ function ParentPortalInner() {
                               <StatCard icon="fa-list-check"   label="Questions Attempted" value={summary.attempted}                  color={COLORS.teal}   />
                               <StatCard icon="fa-circle-check" label="Correct Answers"      value={summary.correct}                    color={COLORS.green}  />
                               <StatCard icon="fa-circle-xmark" label="Incorrect Answers"    value={summary.incorrect}                  color={COLORS.red}    />
-                              <StatCard icon="fa-bullseye"     label="Accuracy"             value={`${summary.accuracy}%`}             color={COLORS.teal}   />
-                              <StatCard icon="fa-triangle-exclamation" label="Error Rate"   value={`${summary.error}%`}               color={COLORS.accent} />
+                              <StatCard icon="fa-bullseye"     label="Accuracy"             value={pct(summary.accuracy)}              color={COLORS.teal}   />
+                              <StatCard icon="fa-hourglass-half" label="Awaiting Review"    value={summary.pending}                    color={COLORS.accent} />
+                              <StatCard icon="fa-triangle-exclamation" label="Error Rate"   value={pct(summary.error)}               color={COLORS.accent} />
                               <StatCard icon="fa-book"         label="Subjects Covered"     value={subjects.length}                    color={COLORS.blue}   />
                             </div>
 
@@ -1346,7 +1364,7 @@ function ParentPortalInner() {
                             <table className="pt-topic-t">
                               <thead>
                                 <tr>
-                                  <th>Date</th><th>Attempted</th><th>Correct</th><th>Incorrect</th><th>Accuracy</th>
+                                  <th>Date</th><th>Attempted</th><th>Correct</th><th>Incorrect</th><th>Awaiting review</th><th>Accuracy</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1355,12 +1373,13 @@ function ParentPortalInner() {
                                     <td>{new Date(d.date).toLocaleDateString(lang==='da'?'da-DK':'en-IN',{day:'numeric',month:'short',year:'numeric'})}</td>
                                     <td>{d.attempted}</td>
                                     <td style={{color:'#4ade80'}}>{d.correct}</td>
-                                    <td style={{color:'#f87171'}}>{d.attempted-d.correct}</td>
-                                    <td><span className={`pt-acc-pill ${d.accuracy>=75?'pt-acc-high':d.accuracy>=50?'pt-acc-mid':'pt-acc-low'}`}>{d.accuracy}%</span></td>
+                                    <td style={{color:'#f87171'}}>{d.incorrect}</td>
+                                    <td style={{color:COLORS.accent}}>{d.pending}</td>
+                                    <td><span className={`pt-acc-pill ${pillOf(d.accuracy)}`}>{pct(d.accuracy)}</span></td>
                                   </tr>
                                 ))}
                                 {daily.filter(d=>d.attempted>0).length===0 && (
-                                  <tr><td colSpan={5} style={{textAlign:'center',color:COLORS.muted,padding:'20px'}}>No activity in this period.</td></tr>
+                                  <tr><td colSpan={6} style={{textAlign:'center',color:COLORS.muted,padding:'20px'}}>No activity in this period.</td></tr>
                                 )}
                               </tbody>
                             </table>
@@ -1383,7 +1402,7 @@ function ParentPortalInner() {
                             <table className="pt-topic-t">
                               <thead>
                                 <tr>
-                                  <th>Week</th><th>Period</th><th>Attempted</th><th>Correct</th><th>Accuracy</th>
+                                  <th>Week</th><th>Period</th><th>Attempted</th><th>Correct</th><th>Awaiting review</th><th>Accuracy</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1393,7 +1412,8 @@ function ParentPortalInner() {
                                     <td style={{fontSize:'12px',color:COLORS.muted}}>{w.startStr} → {w.endStr}</td>
                                     <td>{w.attempted}</td>
                                     <td style={{color:'#4ade80'}}>{w.correct}</td>
-                                    <td><span className={`pt-acc-pill ${w.accuracy>=75?'pt-acc-high':w.accuracy>=50?'pt-acc-mid':'pt-acc-low'}`}>{w.attempted?`${w.accuracy}%`:'—'}</span></td>
+                                    <td style={{color:COLORS.accent}}>{w.pending}</td>
+                                    <td><span className={`pt-acc-pill ${pillOf(w.accuracy)}`}>{pct(w.accuracy)}</span></td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1425,13 +1445,13 @@ function ParentPortalInner() {
                               </div>
                               <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
                                 {s.needsAttention && <span className="pt-warn"><i className="fa-solid fa-triangle-exclamation" /> Needs Focus</span>}
-                                <span className={`pt-acc-pill ${s.accuracy>=75?'pt-acc-high':s.accuracy>=50?'pt-acc-mid':'pt-acc-low'}`} style={{fontSize:'14px',padding:'4px 12px'}}>{s.accuracy}%</span>
+                                <span className={`pt-acc-pill ${pillOf(s.accuracy)}`} style={{fontSize:'14px',padding:'4px 12px'}}>{pct(s.accuracy)}</span>
                               </div>
                             </div>
 
                             {/* Accuracy bar */}
                             <div className="pt-subj-bar" style={{marginBottom:'18px'}}>
-                              <div className="pt-subj-fill" style={{width:`${s.accuracy}%`,
+                              <div className="pt-subj-fill" style={{width:`${s.accuracy ?? 0}%`,
                                 background:s.accuracy>=75?COLORS.green:s.accuracy>=50?COLORS.accent:COLORS.red}} />
                             </div>
 
@@ -1441,8 +1461,9 @@ function ParentPortalInner() {
                                 {label:'Attempted',  value:s.attempted,            color:'#fff'        },
                                 {label:'Correct',    value:s.correct,              color:'#4ade80'     },
                                 {label:'Incorrect',  value:s.incorrect,            color:'#f87171'     },
-                                {label:'Accuracy',   value:`${s.accuracy}%`,       color:COLORS.teal   },
-                                {label:'Error Rate', value:`${s.error}%`,          color:COLORS.accent },
+                                {label:'Accuracy',   value:pct(s.accuracy),        color:COLORS.teal   },
+                                {label:'Awaiting review', value:s.pending,         color:COLORS.accent },
+                                {label:'Error Rate', value:pct(s.error),             color:COLORS.accent },
                               ].map((st,i)=>(
                                 <div key={i} style={{textAlign:'center',background:'rgba(255,255,255,.04)',borderRadius:'10px',padding:'12px 8px'}}>
                                   <div style={{fontSize:'18px',fontWeight:800,color:st.color,marginBottom:'2px'}}>{st.value}</div>
@@ -1450,6 +1471,33 @@ function ParentPortalInner() {
                                 </div>
                               ))}
                             </div>
+
+                            {/* Completed topics (submitted Question Papers) */}
+                            {s.papers.length > 0 && (
+                              <div style={{marginBottom:'20px'}}>
+                                <div className="pt-card-t" style={{marginBottom:'10px'}}>
+                                  <i className="fa-solid fa-folder-open" /> Completed topics — Question Papers
+                                </div>
+                                <div style={{overflowX:'auto'}}>
+                                  <table className="pt-topic-t">
+                                    <thead>
+                                      <tr><th>Topic</th><th>Submitted</th><th>Answered</th><th>Score</th><th>Status</th></tr>
+                                    </thead>
+                                    <tbody>
+                                      {s.papers.map(p=>(
+                                        <tr key={p.id}>
+                                          <td style={{fontWeight:600}}>{p.topic}</td>
+                                          <td>{p.date}</td>
+                                          <td>{p.answered} / {p.total}</td>
+                                          <td>{p.marked ? `${p.correct} / ${p.marked}` : '—'}</td>
+                                          <td style={{color:p.status==='Reviewed'?'#4ade80':COLORS.accent}}>{p.status}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
 
                             {/* Topic breakdown */}
                             {s.topics.length > 0 && (
@@ -1468,8 +1516,10 @@ function ParentPortalInner() {
                                           <td style={{fontWeight:600,maxWidth:'200px'}}>{tp.topic}</td>
                                           <td>{tp.attempted}</td>
                                           <td style={{color:'#4ade80'}}>{tp.correct}</td>
-                                          <td><span className={`pt-acc-pill ${tp.accuracy>=75?'pt-acc-high':tp.accuracy>=50?'pt-acc-mid':'pt-acc-low'}`}>{tp.accuracy}%</span></td>
-                                          <td>{tp.needsAttention
+                                          <td><span className={`pt-acc-pill ${pillOf(tp.accuracy)}`}>{pct(tp.accuracy)}</span></td>
+                                          <td>{tp.accuracy === null
+                                            ? <span style={{fontSize:'12px',color:COLORS.accent}}><i className="fa-solid fa-hourglass-half" /> Awaiting review</span>
+                                            : tp.needsAttention
                                             ? <span className="pt-warn"><i className="fa-solid fa-flag" /> Focus here</span>
                                             : <span style={{fontSize:'12px',color:'#4ade80'}}><i className="fa-solid fa-check" /> On track</span>}
                                           </td>
