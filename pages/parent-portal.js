@@ -582,6 +582,8 @@ function ParentPortalInner() {
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [tab, setTab]     = useState('assignments'); // overview | daily | weekly | subjects
   const [period, setPeriod] = useState('30');     // days for daily chart
+  const [subjFilter, setSubjFilter] = useState('');     // Subject Insights: '' = all subjects
+  const [srcFilter,  setSrcFilter]  = useState('');     // '' = both, 'paper' or 'bank'
   const [mainView, setMainView] = useState('student'); // 'student' | 'quizzes'
 
   // ── Chapter assignment edit/delete state ────────────────────────────────
@@ -779,6 +781,13 @@ function ParentPortalInner() {
   const daily     = useMemo(() => dailyActivity(rows, Number(period)), [rows, period]);
   const weekly    = useMemo(() => weeklyActivity(rows, 8), [rows]);
   const subjects  = useMemo(() => subjectAnalytics(rows, papers), [rows, papers]);
+  // Subject Insights filters. A subject the current student does not have falls back to all.
+  const subjPick = subjects.some(s => s.subject === subjFilter) ? subjFilter : '';
+  const insights = useMemo(() => {
+    const picked = rows.filter(r => !srcFilter || (r.Source === 'paper') === (srcFilter === 'paper'));
+    return subjectAnalytics(picked, srcFilter === 'bank' ? [] : papers)
+      .filter(s => !subjPick || s.subject === subjPick);
+  }, [rows, papers, srcFilter, subjPick]);
   const lastDate  = useMemo(() => lastActivityDate(rows), [rows]);
 
   // ── Charts ───────────────────────────────────────────────────────────────
@@ -1426,9 +1435,26 @@ function ParentPortalInner() {
                     {/* ── SUBJECT INSIGHTS TAB ────────────────────────── */}
                     {tab==='subjects' && (
                       <>
-                        {subjects.length === 0 ? (
-                          <div className="pt-empty">No subject data available yet.</div>
-                        ) : subjects.map(s=>(
+                        <div style={{display:'flex',flexWrap:'wrap',gap:'16px',marginBottom:'16px'}}>
+                          <label>
+                            <span className="pt-field-l">Subject</span>
+                            <select className="pt-input" value={subjPick} onChange={e=>setSubjFilter(e.target.value)}>
+                              <option value="">All subjects</option>
+                              {subjects.map(s=>s.subject).sort().map(n=><option key={n}>{n}</option>)}
+                            </select>
+                          </label>
+                          <label>
+                            <span className="pt-field-l">Source</span>
+                            <select className="pt-input" value={srcFilter} onChange={e=>setSrcFilter(e.target.value)}>
+                              <option value="">Question Bank and Question Papers</option>
+                              <option value="bank">Question Bank</option>
+                              <option value="paper">Question Papers</option>
+                            </select>
+                          </label>
+                        </div>
+                        {insights.length === 0 ? (
+                          <div className="pt-empty">No data for this selection.</div>
+                        ) : insights.map(s=>(
                           <div key={s.subject} className="pt-card">
                             {/* Subject header */}
                             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'16px',flexWrap:'wrap',gap:'8px'}}>
