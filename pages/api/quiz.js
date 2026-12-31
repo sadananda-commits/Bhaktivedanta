@@ -132,9 +132,45 @@ function todayInQuizTz() {
 // Quiz codes follow the DAY01 .. DAY31 pattern (day of the month).
 const dayCode = (n) => 'DAY' + String(n).padStart(2, '0');
 
-// Existing quizzes for DAY01 .. today (never future days), newest first.
-// One batched read of at most 31 small docs, remembered for 5 minutes so a
-// busy completion screen doesn't re-read them for every visitor.
+// ── Month-and-day names ────────────────────────────────────────────────────
+// MW<month>D<day> = Word Quiz, MP<month>D<day> = Phrase Quiz (MW1D1 = 1 January).
+// The name may be the quiz code or the quiz title. A named quiz wins; a day
+// without one falls back to DAY<nn> (Word) or "Phrase <n>" (Phrase).
+// Both queries read only this month's quizzes of one kind.
+async function namedQuizzes(kind, month, day) {
+  const prefix = `M${kind}${month}D`;
+  const col = db.collection('quizzes');
+  const [byTitle, byCode] = await Promise.all([
+    col.where('title', '>=', prefix).where('title', '<', prefix + '\uf8ff').get(),
+    col.orderBy('__name__').startAt(prefix).endAt(prefix + '\uf8ff').get(),
+  ]);
+  const re = new RegExp(`^${prefix}0?(\\d{1,2})$`, 'i');
+  const byDay = {};
+  const add = (doc, name) => {
+    const data = doc.data();
+    const m = re.exec(String(name || '').trim());
+    if (!m || (Number(data.totalQuestions) || 0) <= 0) return;
+    const d = Number(m[1]);
+    if (d >= 1 && d <= day) byDay[d] = { code: doc.id, title: data.title || doc.id };
+  };
+  byTitle.forEach(doc => add(doc, doc.data().title));
+  byCode.forEach(doc => add(doc, doc.id)); // a matching code beats a matching title
+  return byDay;
+}
+
+// One quiz per day, newest first: the named quiz if there is one, else the fallback.
+function mergeByDay(named, fallback, label) {
+  const byDay = {};
+  fallback.forEach(x => { byDay[x.num] = x; });
+  Object.entries(named).forEach(([d, q]) => {
+    const n = Number(d);
+    byDay[n] = { code: q.code, day: n, num: n, label: `${label} ${n}`, title: q.title };
+  });
+  return Object.values(byDay).sort((a, b) => b.num - a.num);
+}
+
+// Existing Word Quizzes for day 1 .. today of this month (never future days),
+// newest first, remembered for 5 minutes.
 let daysCache = { key: '', at: 0, list: null };
 async function availableDays() {
   const { year, month, day } = todayInQuizTz();
@@ -142,10 +178,11 @@ async function availableDays() {
   if (daysCache.list && daysCache.key === key && Date.now() - daysCache.at < 5 * 60 * 1000) return daysCache.list;
   const refs = [];
   for (let d = day; d >= 1; d--) refs.push(db.collection('quizzes').doc(dayCode(d)));
-  const snaps = await db.getAll(...refs);
-  const list = snaps
+  const [snaps, named] = await Promise.all([db.getAll(...refs), namedQuizzes('W', month, day)]);
+  const fallback = snaps
     .filter(s => s.exists && (Number(s.data().totalQuestions) || 0) > 0)
     .map(s => ({ code: s.id, day: Number(s.id.slice(3)), num: Number(s.id.slice(3)), label: `Day ${Number(s.id.slice(3))}`, title: s.data().title || s.id }));
+  const list = mergeByDay(named, fallback, 'Day');
   daysCache = { key, at: Date.now(), list };
   return list;
 }
@@ -168,7 +205,7 @@ async function availablePhrases() {
     ...['Phrase', 'PHRASE', 'phrase'].map(p => col.where('title', '>=', p).where('title', '<', p + '\uf8ff').limit(200).get()),
     col.orderBy('__name__').startAt('PHRASE').endAt('PHRASE\uf8ff').limit(200).get(),
   ];
-  const snaps = await Promise.all(queries);
+  const [snaps, named] = await Promise.all([Promise.all(queries), namedQuizzes('P', month, day)]);
   const byCode = {};
   snaps.forEach(snap => snap.forEach(d => {
     const data = d.data();
@@ -179,7 +216,8 @@ async function availablePhrases() {
     byCode[d.id] = { code: d.id, num, day: num, label: `Phrase ${num}`, title: data.title || d.id };
   }));
   // Never today's-future: only phrases up to today's day number, newest first.
-  const list = Object.values(byCode).filter(x => x.num <= day).sort((a, b) => b.num - a.num);
+  const fallback = Object.values(byCode).filter(x => x.num <= day);
+  const list = mergeByDay(named, fallback, 'Phrase');
   phraseCache = { key, at: Date.now(), list };
   return list;
 }
@@ -203,9 +241,10 @@ async function dailyPhrase() {
 
 async function dailyQuiz() {
   const { day } = todayInQuizTz();
-  const code = dayCode(day);
   const days = await availableDays();
-  const available = days.some(d => d.code === code);
+  const hit = days.find(d => d.day === day);
+  const code = hit ? hit.code : dayCode(day);
+  const available = !!hit;
   return {
     ok: true,
     code,
@@ -257,7 +296,7 @@ async function listQuizDays(p) {
 
 // ── Today's Quiz hub (Word Quiz + Phrase Quiz of the day) ───────────────────
 // One call answers everything the "Today's Quiz" screens need:
-//   • which of today's two quizzes exist (Word = DAYnn, Phrase = Phrase nn)
+//   • which of today's two quizzes exist (MW/MP names first, else DAYnn / Phrase n)
 //   • (when `name` is given) whether that person has FINISHED each of them
 //   • (when `quizCode` is given) whether that code is one of today's two
 //   • (only when BOTH are finished) both leaderboards, top 10 + the person's own row

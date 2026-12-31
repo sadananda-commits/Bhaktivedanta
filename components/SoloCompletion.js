@@ -17,7 +17,16 @@ import TodayNext from './TodayNext';
 
 function dayLabel(code, title) {
   const m = /^DAY0*(\d+)$/i.exec(String(code || ''));
-  return m ? `Day ${m[1]}` : (title || code || 'the quiz');
+  if (m) return `Day ${m[1]}`;
+  // MW1D5 / MP1D5 -> "Word Quiz, 5 January" / "Phrase Quiz, 5 January"
+  for (const name of [code, title]) {
+    const n = /^M([WP])(\d{1,2})D(\d{1,2})$/i.exec(String(name || '').trim());
+    if (n) {
+      const date = new Date(2000, n[2] - 1, n[3]).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+      return `${n[1].toUpperCase() === 'W' ? 'Word' : 'Phrase'} Quiz, ${date}`;
+    }
+  }
+  return title || code || 'the quiz';
 }
 
 function plural(n, one, many) { return n === 1 ? one : many; }
@@ -110,7 +119,7 @@ export default function SoloCompletion({ summary, name, quizCode, quizTitle, onR
   const msg = pickMessage(who, pct, wrong);
   const review = Array.isArray(summary.review) ? summary.review : [];
   // Phrase quizzes list other phrase quizzes; everything else lists the DAY quizzes.
-  const series = /^phrase/i.test(String(quizTitle || quizCode || '')) ? 'phrase' : 'day';
+  const series = [quizTitle, quizCode].some(n => /^(phrase|MP\d)/i.test(String(n || '').trim())) ? 'phrase' : 'day';
 
   return (
     <div className="qx-card qx-center bq-done">
