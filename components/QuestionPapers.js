@@ -167,7 +167,8 @@ export function CompletedTopics({ studentId, students, token, history = false })
   useEffect(() => { load(); }, []);
   const name = id => students.find(x => String(x.studentId).toLowerCase() === id.toLowerCase())?.studentName || id;
   const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : { ok: r.type === 'mcq' && r.given ? r.given.trim().toLowerCase() === String(r.correct).trim().toLowerCase() : null, comment: '' })); };
-  const act = async body => { setMsg('Saving…'); const d = await tq({ ...body, token, studentIds: ids }); if (d.error) return setMsg(d.error); setOpen(''); await load(); };
+  // Runs the steps in order and stops at the first error, then reloads so the list shows what was saved.
+  const act = async (...steps) => { setMsg('Saving…'); let error = ''; for (const body of steps) { error = (await tq({ ...body, token, studentIds: ids })).error || ''; if (error) break; } if (!error) setOpen(''); await load(); if (error) setMsg(error); };
   const up = (n, v) => setRev(rev.map((r, k) => k === n ? { ...r, ...v } : r));
   return <div className="ct"><style>{CSS}</style><h3><i className="fa-solid fa-folder-open" /> {history ? 'Completed history' : 'Completed topics'}</h3><p role="status">{msg}</p>
     {items && !items.length && <p>Nothing here yet.</p>}
@@ -184,7 +185,8 @@ export function CompletedTopics({ studentId, students, token, history = false })
               : <b>{v.ok === true ? '✓ Correct' : v.ok === false ? '✗ Incorrect' : '—'}</b>}</td>
             <td>{marking ? <textarea rows={2} placeholder="Explain or correct…" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /> : v.comment || '—'}</td></tr>; })}</tbody></table></div>
         {marking && <p style={{ margin: '12px 0 0' }}><b>{rev.filter(r => r.ok === true).length} correct · {rev.filter(r => r.ok === false).length} incorrect · {rev.filter(r => r.ok == null).length} not marked</b>
-          <button disabled={rev.some(r => r.ok == null)} onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button></p>}</>}
+          <button disabled={rev.some(r => r.ok == null)} onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button>
+          <button style={{ background: '#15803d' }} disabled={rev.some(r => r.ok == null)} onClick={() => confirm('Save the review and mark as Done? It moves to Completed History and cannot be sent for retake.') && act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) }, { action: 'done', id: x.id })}>Save review and mark as Done</button></p>}</>}
     </article>)}</div>;
 }
 
