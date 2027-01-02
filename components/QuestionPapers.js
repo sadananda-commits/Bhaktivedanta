@@ -159,6 +159,10 @@ const CSS = `.ct{color:#f1f5f9;font-size:15px;line-height:1.6;margin-bottom:18px
 .ct button.mk{padding:5px 10px;margin:0 4px 0 0;font-size:12px;opacity:.45}.ct button.mk[aria-pressed=true]{opacity:1;outline:2px solid #fff}.ct button.mk.g{background:#15803d}.ct button.mk.r{background:#b91c1c}
 .ct textarea{width:100%;box-sizing:border-box;background:#0f1638;color:#fff;border:1px solid #475569;border-radius:8px;padding:10px;font:inherit}`;
 
+// Same spelling counts as correct: capitals, extra spaces and the order of multiple choices are ignored.
+const plain = v => String(v || '').split('|').map(x => x.trim().replace(/\s+/g, ' ').toLowerCase()).sort().join('|');
+const autoMark = r => ({ ok: plain(r.given) && plain(r.given) === plain(r.correct) ? true : r.type === 'mcq' && r.given ? false : null, comment: '' });
+
 export function CompletedTopics({ studentId, students, token, history = false }) {
   const [items, setItems] = useState(null), [open, setOpen] = useState(''), [rev, setRev] = useState([]), [msg, setMsg] = useState('Loading…');
   const teacher = !!students, marking = teacher && !history, ids = students?.map(x => x.studentId);
@@ -166,10 +170,16 @@ export function CompletedTopics({ studentId, students, token, history = false })
     .then(d => { if (d.error) setMsg(d.error); else { setItems(teacher ? d.items.filter(x => (x.status === 'done') === history) : d.items.filter(x => x.done || isDone(x))); setMsg(''); } });
   useEffect(() => { load(); }, []);
   const name = id => students.find(x => String(x.studentId).toLowerCase() === id.toLowerCase())?.studentName || id;
-  const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : { ok: r.type === 'mcq' && r.given ? r.given.trim().toLowerCase() === String(r.correct).trim().toLowerCase() : null, comment: '' })); };
+  const view = x => { setOpen(open === x.id ? '' : x.id); setRev(x.rows.map(r => r.review ? JSON.parse(r.review) : autoMark(r))); };
   // Runs the steps in order and stops at the first error, then reloads so the list shows what was saved.
   const act = async (...steps) => { setMsg('Saving…'); let error = ''; for (const body of steps) { error = (await tq({ ...body, token, studentIds: ids })).error || ''; if (error) break; } if (!error) setOpen(''); await load(); if (error) setMsg(error); };
   const up = (n, v) => setRev(rev.map((r, k) => k === n ? { ...r, ...v } : r));
+  const table = (x, list) => <div style={{ overflowX: 'auto', marginTop: 12 }}><table className="ct-t"><thead><tr>{['#', 'Question', 'Student’s answer', 'Correct answer', 'Explanation', 'Mark', 'Teacher’s explanation'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{list.map(n => { const r = x.rows[n], v = rev[n] || {};
+          return <tr key={n}><td>{n + 1}</td><td>{r.question}</td><td style={{ color: v.ok === true ? '#4ade80' : v.ok === false ? '#f87171' : '#e2e8f0' }}>{r.given || 'Not answered'}</td><td style={{ color: '#4ade80' }}>{r.correct || '—'}</td><td>{r.explanation || '—'}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{marking ? <><button className="mk g" aria-pressed={v.ok === true} onClick={() => up(n, { ok: true })}>✓ Correct</button><button className="mk r" aria-pressed={v.ok === false} onClick={() => up(n, { ok: false })}>✗ Incorrect</button></>
+              : <b>{v.ok === true ? '✓ Correct' : v.ok === false ? '✗ Incorrect' : '—'}</b>}</td>
+            <td>{marking ? <textarea rows={2} placeholder="Explain or correct…" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /> : v.comment || '—'}</td></tr>; })}</tbody></table></div>;
   return <div className="ct"><style>{CSS}</style><h3><i className="fa-solid fa-folder-open" /> {history ? 'Completed history' : 'Completed topics'}</h3><p role="status">{msg}</p>
     {items && !items.length && <p>Nothing here yet.</p>}
     {items?.map(x => <article key={x.id} className={x.status === 'retake' ? 'rt' : x.status ? 'ok' : ''}>
@@ -178,12 +188,14 @@ export function CompletedTopics({ studentId, students, token, history = false })
           {marking && x.status === 'reviewed' && <button className="rtq" onClick={() => act({ action: 'retakereq', id: x.id })}>Ask for retake</button>}
           {marking && (x.status === 'reviewed' || x.status === 'retake') && <button style={{ background: '#15803d' }} onClick={() => confirm('Mark as Done and move to Completed History? The next assignment starts as a fresh attempt.') && act({ action: 'done', id: x.id })}>Done</button>}
           {history && <button className="del" onClick={() => confirm('Delete from Completed History? This cannot be undone here.') && act({ action: 'historydelete', id: x.id })}>Delete</button>}</div></header>
-      {open === x.id && <><div style={{ overflowX: 'auto', marginTop: 12 }}><table className="ct-t"><thead><tr>{['#', 'Question', 'Student’s answer', 'Correct answer', 'Explanation', 'Mark', 'Teacher’s explanation'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{x.rows.map((r, n) => { const v = rev[n] || {};
-          return <tr key={n}><td>{n + 1}</td><td>{r.question}</td><td style={{ color: v.ok === true ? '#4ade80' : v.ok === false ? '#f87171' : '#e2e8f0' }}>{r.given || 'Not answered'}</td><td style={{ color: '#4ade80' }}>{r.correct || '—'}</td><td>{r.explanation || '—'}</td>
-            <td style={{ whiteSpace: 'nowrap' }}>{marking ? <><button className="mk g" aria-pressed={v.ok === true} onClick={() => up(n, { ok: true })}>✓ Correct</button><button className="mk r" aria-pressed={v.ok === false} onClick={() => up(n, { ok: false })}>✗ Incorrect</button></>
-              : <b>{v.ok === true ? '✓ Correct' : v.ok === false ? '✗ Incorrect' : '—'}</b>}</td>
-            <td>{marking ? <textarea rows={2} placeholder="Explain or correct…" value={v.comment || ''} onChange={e => up(n, { comment: e.target.value })} /> : v.comment || '—'}</td></tr>; })}</tbody></table></div>
+      {open === x.id && <>{marking ? (() => {
+        const all = x.rows.map((_, n) => n), right = all.filter(n => rev[n]?.ok === true), todo = all.filter(n => rev[n]?.ok !== true);
+        return <>
+          <p style={{ margin: '12px 0 0', fontWeight: 800 }}>{todo.length ? `To review (${todo.length})` : '✓ All answers are correct. Nothing left to review.'}</p>
+          {todo.length > 0 && table(x, todo)}
+          {right.length > 0 && <details style={{ marginTop: 12 }}><summary style={{ cursor: 'pointer', fontWeight: 800, color: '#4ade80' }}>Correct answers ({right.length}). Click to show or hide</summary>{table(x, right)}</details>}
+        </>;
+      })() : table(x, x.rows.map((_, n) => n))}
         {marking && <p style={{ margin: '12px 0 0' }}><b>{rev.filter(r => r.ok === true).length} correct · {rev.filter(r => r.ok === false).length} incorrect · {rev.filter(r => r.ok == null).length} not marked</b>
           <button disabled={rev.some(r => r.ok == null)} onClick={() => act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) })}>Save review and return</button>
           <button style={{ background: '#15803d' }} disabled={rev.some(r => r.ok == null)} onClick={() => confirm('Save the review and mark as Done? It moves to Completed History and cannot be sent for retake.') && act({ action: 'review', id: x.id, reviews: rev.map(r => JSON.stringify(r)) }, { action: 'done', id: x.id })}>Save review and mark as Done</button></p>}</>}
