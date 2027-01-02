@@ -18,7 +18,8 @@
 //   Date, Subject, Topic, ModuleID, Status ("correct"/"incorrect"), etc.
 
 import { CompletedTopics, tq } from '../components/QuestionPapers';
-import { paperRows, paperList } from '../lib/paperStats';
+import { paperRows, paperList, topicName } from '../lib/paperStats';
+import PaperTrend from '../components/PaperTrend';
 
 import Head from 'next/head';
 import Script from 'next/script';
@@ -767,8 +768,8 @@ function ParentPortalInner() {
     if (!selectedStudentId || !ptUser?.tqToken) return;
     let stale = false;
     const ask = action => tq({ action, studentIds: [selectedStudentId], token: ptUser.tqToken });
-    Promise.all([ask('tqstats'), ask('completed')]).then(([m, c]) => {
-      if (!stale) setPapersData({ studentId: selectedStudentId, marked: m.progress || [], items: c.items || [], error: m.error || c.error || '' });
+    Promise.all([ask('tqstats'), ask('completed'), ask('attempts')]).then(([m, c, a]) => {
+      if (!stale) setPapersData({ studentId: selectedStudentId, marked: m.progress || [], items: c.items || [], attempts: a.attempts || [], error: m.error || c.error || a.error || '' });
     });
     return () => { stale = true; };
   }, [selectedStudentId, ptUser?.tqToken, tab]);
@@ -779,6 +780,10 @@ function ParentPortalInner() {
   const daily     = useMemo(() => dailyActivity(rows, Number(period)), [rows, period]);
   const weekly    = useMemo(() => weeklyActivity(rows, 8), [rows]);
   const subjects  = useMemo(() => subjectAnalytics(rows, papers), [rows, papers]);
+  const [subjectPick, setSubjectPick] = useState('');
+  // A subject chosen for one student may not exist for the next: fall back to all subjects.
+  const picked    = subjects.some(s => s.subject === subjectPick) ? subjectPick : '';
+  const shownSubjects = picked ? subjects.filter(s => s.subject === picked) : subjects;
   const lastDate  = useMemo(() => lastActivityDate(rows), [rows]);
 
   // ── Charts ───────────────────────────────────────────────────────────────
@@ -1269,6 +1274,7 @@ function ParentPortalInner() {
                       {[
                         { id:'assignments',  icon:'fa-list-check',   label:'Assignments'      },
                         { id:'completed',    icon:'fa-folder-open',   label:'Completed topics'  },
+                        { id:'history',      icon:'fa-box-archive',   label:'Completed History' },
                         { id:'overview',     icon:'fa-chart-pie',    label:'Overview'         },
                         { id:'subjects',     icon:'fa-book-open',    label:'Subject Insights' },
                         { id:'daily',        icon:'fa-calendar-day', label:'Daily Activity'   },
@@ -1281,7 +1287,8 @@ function ParentPortalInner() {
                     </div>
 
                     {/* ── OVERVIEW TAB ────────────────────────────────── */}
-                    {tab==='completed' && <CompletedTopics students={students} token={ptUser?.tqToken} />}
+                    {tab==='completed' && <CompletedTopics key="topics" students={students} token={ptUser?.tqToken} />}
+                    {tab==='history' && <CompletedTopics key="history" history students={students} token={ptUser?.tqToken} />}
                     {current?.error && ['overview','subjects','daily','weekly'].includes(tab) && (
                       <div className="pt-card" role="alert" style={{color:'#f87171'}}>Question Papers results could not be loaded: {current.error}</div>
                     )}
@@ -1428,7 +1435,18 @@ function ParentPortalInner() {
                       <>
                         {subjects.length === 0 ? (
                           <div className="pt-empty">No subject data available yet.</div>
-                        ) : subjects.map(s=>(
+                        ) : (<>
+                          <div className="pt-card">
+                            <label style={{fontWeight:700,color:'#fff'}}>Subject{' '}
+                              <select value={picked} onChange={e=>setSubjectPick(e.target.value)}
+                                style={{marginLeft:'8px',padding:'8px 12px',borderRadius:'8px',background:'#1e2850',color:'#fff',border:'1px solid #475569'}}>
+                                <option value="">All subjects</option>
+                                {subjects.map(s=><option key={s.subject} value={s.subject}>{s.subject}</option>)}
+                              </select>
+                            </label>
+                          </div>
+                          <PaperTrend attempts={current?.attempts} subject={picked} topicName={topicName} />
+                          {shownSubjects.map(s=>(
                           <div key={s.subject} className="pt-card">
                             {/* Subject header */}
                             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'16px',flexWrap:'wrap',gap:'8px'}}>
@@ -1542,6 +1560,7 @@ function ParentPortalInner() {
                             )}
                           </div>
                         ))}
+                        </>)}
                       </>
                     )}
 
